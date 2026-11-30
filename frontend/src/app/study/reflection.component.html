@@ -1,0 +1,115 @@
+<section class="feature completion">
+  <header class="completion-head">
+    <div>
+      <p class="feature-kicker">Espacio de aprendizaje</p>
+      <h1 id="reflection-heading" tabindex="-1">{{ view()?.summary ? 'Resumen de sesión' : 'Autorreflexión' }}</h1>
+      <p>Revisa lo que avanzaste y elige cómo continuar.</p>
+    </div>
+    <a class="button button--quiet" routerLink="/espacio/student/estudio" [queryParams]="{sesion: view()?.session_id}">Volver a la sesión</a>
+  </header>
+  @if (error()) {
+    <p class="form-error" role="alert">{{ error() }}</p>
+    <button type="button" class="link-button" [disabled]="busy()" (click)="reload()">Recuperar versión guardada</button>
+  }
+  @if (view(); as data) {
+    <ol class="phase-line" aria-label="Fases de la sesión">
+      <li>Planificación</li><li>Ejecución y monitoreo</li><li [attr.aria-current]="data.summary ? null : 'step'">Autorreflexión</li>
+    </ol>
+    <div class="completion-grid">
+      <aside class="study-record" aria-labelledby="study-record-title">
+        <p class="feature-kicker">Registro de la plataforma</p>
+        <h2 id="study-record-title">{{ data.observed.plan.title }}</h2>
+        <p>{{ data.observed.curriculum?.subject || data.observed.plan.subject }} @if (data.observed.curriculum?.topic) { · {{ data.observed.curriculum?.topic }} }</p>
+        <dl class="record-data">
+          <div><dt>Tiempo previsto en la meta</dt><dd>{{ data.observed.plan.duration_minutes }} min</dd></div>
+          <div><dt>Ejecución registrada</dt><dd>{{ duration(data.observed.session.times.execution_ms) }}</dd></div>
+          <div><dt>Interacción registrada</dt><dd>{{ duration(data.observed.session.times.active_ms) }}</dd></div>
+          <div><dt>Pistas utilizadas</dt><dd>{{ data.observed.counts['hints_given'] }}</dd></div>
+        </dl>
+        <h3>Submetas</h3>
+        <ul class="plain-list">
+          @for (step of data.observed.plan.subgoals; track step.id) {
+            <li>{{ step.title }} <span class="muted">{{ step.done ? 'Hecha' : 'Pendiente' }}</span></li>
+          }
+        </ul>
+        <h3>Estrategia planificada</h3><p>{{ data.observed.plan.strategy }}</p>
+        @if (data.observed.materials.length) {
+          <h3>Material consultado</h3>
+          <ul class="plain-list">@for (material of data.observed.materials; track material.id) {
+            <li><a [href]="'/api/library/versions/' + material.id + '/file'" download>{{ material.title }} · v{{ material.version }}</a></li>
+          }</ul>
+        }
+      </aside>
+      <div class="reflection-main">
+        @if (data.summary) {
+          <p role="status" class="completion-state">Completada el {{ data.summary.completed_at | date:'d MMM y, HH:mm':'-0500':'es-PE' }}</p>
+          <a class="button" routerLink="/espacio/student/trayectoria">Consultar trayectoria y planificar</a>
+          <h2>Mi reflexión</h2>
+          <dl class="answered">
+            @for (rating of scales; track rating.key) { <div><dt>{{ rating.label }}</dt><dd>{{ data.answers[rating.key] }} de 5</dd></div> }
+            @for (field of fields; track field.key) { <div><dt>{{ field.label }}</dt><dd>{{ data.answers[field.key] }}</dd></div> }
+          </dl>
+        } @else if (data.phase === 'reflection' && answers) {
+          <h2>Mi autoevaluación</h2>
+          <p>Tiempo orientativo de {{ data.suggested_seconds >= 60 ? data.suggested_seconds / 60 : data.suggested_seconds }} {{ data.suggested_seconds >= 60 ? 'min' : 's' }}. Puedes guardar y retomar cuando lo necesites.</p>
+          <form (ngSubmit)="save(true)">
+            <fieldset class="reflection-form" [disabled]="busy()">
+              <legend class="visually-hidden">Valoraciones y respuestas de autorreflexión</legend>
+              <div class="rating-fields">
+                @for (rating of scales; track rating.key) {
+                  <label>{{ rating.label }}
+                    <select [attr.aria-label]="rating.label" [name]="rating.key" [(ngModel)]="answers![rating.key]">
+                      <option [ngValue]="null">Elegir valor</option>
+                      <option [ngValue]="1">1 · Muy baja</option><option [ngValue]="2">2 · Baja</option>
+                      <option [ngValue]="3">3 · Media</option><option [ngValue]="4">4 · Alta</option><option [ngValue]="5">5 · Muy alta</option>
+                    </select>
+                  </label>
+                }
+              </div>
+              @for (field of fields; track field.key) {
+                <label>{{ field.label }} <textarea [name]="field.key" rows="2" maxlength="520" [(ngModel)]="answers![field.key]"></textarea></label>
+              }
+              <label class="inline-check"><input type="checkbox" name="support" [(ngModel)]="answers!.request_support"> Solicitar acompañamiento docente</label>
+              <label class="inline-check"><input type="checkbox" name="sharing" [(ngModel)]="answers!.share_with_teacher"> Compartir mi ficha presentada con mi docente asignado</label>
+              <p class="muted">El borrador es privado. Puedes pedir apoyo manteniendo privada tu ficha.</p>
+              <div class="completion-actions">
+                <button class="button button--quiet" type="button" (click)="save(false)">Guardar borrador</button>
+                <button class="button button--primary" type="submit">Presentar reflexión y cerrar sesión</button>
+              </div>
+            </fieldset>
+          </form>
+          <p aria-live="polite">{{ status() }}</p>
+          <aside class="mentor" aria-labelledby="reflection-mentor">
+            <h2 id="reflection-mentor">Tutor Ausubel</h2>
+            <p>Elige una pregunta que te ayude a escribir con tus propias palabras.</p>
+            <div class="completion-actions">
+              <label>En qué quiero pensar
+                <select [(ngModel)]="focus">
+                  <option value="learning">Lo que aprendí</option><option value="difficulty">Una dificultad</option>
+                  <option value="strategy">Mi estrategia</option><option value="next_goal">Mi próximo objetivo</option>
+                </select>
+              </label>
+              <button class="button button--quiet" type="button" (click)="guidance(false)" [disabled]="asking()">Pedir una pregunta</button>
+            </div>
+            <p aria-live="polite">{{ mentor() }}</p>
+            <details>
+              <summary>Consultar una duda sobre el tema</summary>
+              <label>Pregunta curricular <textarea [(ngModel)]="query" rows="2" maxlength="500"></textarea></label>
+              <div class="completion-actions">
+                <button type="button" class="button button--quiet" [disabled]="asking() || query.trim().length < 3" (click)="guidance(true)">Consultar con fuentes</button>
+                @if (asking()) { <button type="button" class="link-button" (click)="stop()">Cancelar consulta</button> }
+              </div>
+              @if (turn(); as reply) { <ae-study-turn [turn]="reply" (sourceOpened)="consultSource($event)" /> }
+            </details>
+          </aside>
+        } @else {
+          <p>La ficha de esta sesión está cerrada.</p>
+        }
+      </div>
+    </div>
+  } @else if (busy()) {
+    <p class="feature-skeleton" role="status">Recuperando la sesión…</p>
+  } @else if (!error()) {
+    <p class="feature-empty">Abre una sesión desde tu espacio de aprendizaje para consultar su ficha.</p>
+  }
+</section>

@@ -1,0 +1,169 @@
+<section class="feature completion">
+  <header class="completion-head">
+    <div><p class="feature-kicker">Portal docente</p><h1>Seguimiento académico</h1><p>Consulta el avance y organiza el acompañamiento de tus grupos asignados.</p></div>
+    <label>Grupo <select aria-label="Grupo" [(ngModel)]="section" (change)="switchSection()" [disabled]="loading()">
+      <option value="">Selecciona un grupo</option>
+      @for (group of groups(); track group.section_id) { <option [value]="group.section_id">{{ group.grade }} · {{ group.section }} · {{ group.period }}</option> }
+    </select></label>
+  </header>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  <p aria-live="polite" class="completion-notice">{{ notice() }}</p>
+  @if (section) {
+    <nav class="completion-actions" aria-label="Vistas del grupo">
+      <button type="button" class="button button--quiet" [attr.aria-current]="pane() === 'group' ? 'page' : null" [disabled]="loading()" (click)="load()">Vista del grupo</button>
+      <button type="button" class="button button--quiet" [attr.aria-current]="pane() === 'calendar' ? 'page' : null" [disabled]="loading()" (click)="schedule()">Calendario y asistencia</button>
+    </nav>
+    @if (loading()) { <p role="status">Cargando seguimiento…</p> }
+    @switch (pane()) {
+      @case ('group') {
+        @if (listing(); as group) {
+          <section aria-label="Distribución de sesiones">
+            <dl class="metrics-strip">
+              <div><dt>Programadas</dt><dd>{{ group.states['scheduled'] ?? 0 }}</dd></div>
+              <div><dt>En ejecución</dt><dd>{{ group.states['execution'] ?? 0 }}</dd></div>
+              <div><dt>Por reflexionar</dt><dd>{{ (group.states['reflection_pending'] ?? 0) + (group.states['reflection'] ?? 0) }}</dd></div>
+              <div><dt>Completadas</dt><dd>{{ group.states['completed'] ?? 0 }}</dd></div>
+            </dl>
+          </section>
+          <h2>Sesiones del grupo</h2>
+          <form class="filters" (ngSubmit)="load()">
+            <label>Buscar código <input type="search" name="search" maxlength="32" [(ngModel)]="search"></label>
+            <label>Asignatura <select name="offer" [(ngModel)]="offering"><option value="">Todas</option>
+              @for (course of courses(); track course.offering_id) { @if (course.section_id === section) { <option [value]="course.offering_id">{{ course.subject }}</option> } }
+            </select></label>
+            <label>Fase <select name="phase" [(ngModel)]="phase"><option value="">Todas</option>
+              <option value="scheduled">Programada</option><option value="execution">En ejecución</option><option value="reflection_pending">Autorreflexión pendiente</option><option value="reflection">En autorreflexión</option><option value="completed">Completada</option><option value="cancelled">Cancelada</option>
+            </select></label>
+            <button type="submit" class="button button--quiet" [disabled]="loading()">Filtrar</button>
+          </form>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Sesiones del grupo">
+            <table>
+              <thead><tr><th scope="col">Estudiante y meta</th><th scope="col">Fecha</th><th scope="col">Fase</th><th scope="col">Submetas</th><th scope="col">Incidencias y apoyo</th></tr></thead>
+              <tbody>
+                @for (row of group.sessions; track row.id) {
+                  <tr><td><button type="button" class="link-button" (click)="person(row.student_id)">{{ row.student_code }}</button><br>{{ row.title }}</td>
+                    <td>{{ row.scheduled_at | date:'d MMM, HH:mm':'-0500':'es-PE' }}</td>
+                    <td>{{ phases[row.phase] }}</td><td>{{ row.done }} de {{ row.subgoals.length }}</td>
+                    <td>{{ row.technical_incidents + row.reported_incidents }} incidencias @if (row.support) { · Apoyo {{ supportLabels[row.support] }} }</td></tr>
+                } @empty { <tr><td colspan="5">No hay sesiones con los filtros seleccionados.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+          <div class="completion-actions"><button type="button" class="button button--quiet" [disabled]="page <= 1 || loading()" (click)="load(page-1)">Anterior</button><span>Página {{ page }}</span><button type="button" class="button button--quiet" [disabled]="page*15 >= group.total || loading()" (click)="load(page+1)">Siguiente</button></div>
+        }
+      }
+      @case ('student') {
+        @if (individual(); as value) {
+          <h2>Trayectoria de {{ value.student_code }}</h2>
+          <ol class="learning-timeline">
+            @for (row of value.sessions; track row.id) {
+              <li>
+                <p class="feature-kicker">{{ row.scheduled_at | date:'d MMM y':'-0500':'es-PE' }} · {{ phases[row.phase] }}</p>
+                <h3>{{ row.title }}</h3>
+                <p>{{ duration(row.times.active_ms) }} de interacción registrada · {{ row.done }} de {{ row.subgoals.length }} submetas · {{ row.hints }} pistas utilizadas</p>
+                <div class="followup-detail">
+                  <div><h4>Estrategia y submetas</h4><p>{{ row.strategy }}</p>
+                    <ul class="plain-list">@for (step of row.subgoals; track $index) { <li>{{ step.title }} <span class="muted">{{ step.done ? 'Hecha' : 'Pendiente' }}</span></li> }</ul>
+                  </div>
+                  <details><summary>Fases registradas</summary>
+                    <ul class="plain-list">@for (event of row.phases; track $index) { <li>{{ phaseEvents[event.kind] }} <span>{{ event.at | date:'HH:mm:ss':'-0500':'es-PE' }}</span></li> }</ul>
+                  </details>
+                </div>
+                @if (row.reflection; as reflection) {
+                  <details><summary>Autorreflexión compartida por el estudiante</summary>
+                    <dl class="answered">@for (rating of ratings; track rating.key) { <div><dt>{{ rating.label }}</dt><dd>{{ reflection[rating.key] }} de 5</dd></div> }
+                      @for (field of fields; track field.key) { <div><dt>{{ field.label }}</dt><dd>{{ reflection[field.key] }}</dd></div> }
+                    </dl>
+                  </details>
+                }
+                @if (row.support) {
+                  <div class="completion-actions"><strong>Acompañamiento {{ supportLabels[row.support] }}</strong>
+                    @if (row.support === 'pending') { <button class="link-button" type="button" [disabled]="saving()" (click)="support(row.id, 'in_review')">Revisar solicitud</button> }
+                    @if (row.support !== 'addressed') { <button class="link-button" type="button" [disabled]="saving()" (click)="support(row.id, 'addressed')">Marcar atendida</button> }
+                  </div>
+                }
+                <h4>Observaciones docentes</h4>
+                @for (note of row.observations; track note.id) {
+                  <section class="teacher-note">
+                    <p class="feature-kicker">{{ kinds[note.kind] }} · {{ note.author }} · {{ note.revisions[0].updated_at | date:'d MMM, HH:mm':'-0500':'es-PE' }}</p>
+                    <p>{{ note.revisions[0].text }}</p>
+                    @if (note.material_id) { <a [href]="'/api/library/versions/' + note.material_id + '/file'" download>Consultar material vinculado</a> }
+                    @if (note.author === actor()?.code) { <button class="link-button" type="button" (click)="prepare(row, note)">Editar observación</button> }
+                    @if (note.revisions.length > 1) { <details><summary>Historial de revisiones</summary>
+                      @for (revision of note.revisions; track revision.revision) { <p>{{ revision.updated_at | date:'d MMM, HH:mm':'-0500':'es-PE' }} · {{ revision.text }}</p> }
+                    </details> }
+                  </section>
+                } @empty { <p class="muted">Aún no hay observaciones.</p> }
+                <h4>Incidencias de la sesión</h4>
+                <p>{{ row.technical_incidents }} fallos técnicos registrados por el tutor.</p>
+                @for (entry of row.incidents; track entry.id) { <p>{{ entry.at | date:'d MMM, HH:mm':'-0500':'es-PE' }} · {{ entry.kind === 'exception' ? 'Excepción de protocolo' : entry.kind === 'technical' ? 'Técnica' : 'Interrupción' }} · {{ entry.text }}</p> }
+                <button type="button" class="button button--quiet" (click)="prepare(row)">Registrar observación o incidencia</button>
+                @if (noteSession === row.id) {
+                  <div class="followup-detail edit-tools">
+                    <form (ngSubmit)="observe()" class="reflection-form">
+                      <h4>{{ editing ? 'Editar observación' : 'Añadir observación' }}</h4>
+                      <label>Tipo <select name="kind" [(ngModel)]="noteKind" [disabled]="!!editing">@for (kind of ['observation','recommendation','material','practice','follow_up']; track kind) { <option [value]="kind">{{ kinds[kind] }}</option> }</select></label>
+                      @if (noteKind === 'material' && !editing) { <label>Material aprobado <select name="material" [(ngModel)]="noteMaterial" required>
+                        <option value="">Seleccionar</option>@for (material of materials(); track material.version_id) {
+                          @if (material.approval === 'approved') { <option [value]="material.version_id">{{ material.title }} · v{{ material.version }}</option> }
+                        }
+                      </select></label> }
+                      <label>Retroalimentación <textarea name="note" minlength="3" maxlength="700" [(ngModel)]="noteText" required rows="3"></textarea></label>
+                      <button class="button button--primary" type="submit" [disabled]="saving()">Guardar observación</button>
+                    </form>
+                    <form (ngSubmit)="incident(row.id)" class="reflection-form">
+                      <h4>Registrar incidencia</h4>
+                      <label>Tipo de incidencia <select name="incidentKind" [(ngModel)]="incidentKind"><option value="technical">Técnica</option><option value="interruption">Interrupción</option></select></label>
+                      <label>Descripción <textarea name="incidentText" minlength="3" maxlength="700" [(ngModel)]="incidentText" required rows="3"></textarea></label>
+                      <button class="button button--quiet" type="submit" [disabled]="saving()">Guardar incidencia</button>
+                    </form>
+                  </div>
+                }
+              </li>
+            } @empty { <li>Este estudiante aún no tiene sesiones en tus cursos asignados.</li> }
+          </ol>
+          <div class="completion-actions"><button class="button button--quiet" type="button" [disabled]="studentPage <= 1 || loading()" (click)="person(selectedStudent, studentPage-1)">Anterior</button><span>Página {{ studentPage }}</span><button class="button button--quiet" type="button" [disabled]="studentPage*10 >= value.total || loading()" (click)="person(selectedStudent, studentPage+1)">Siguiente</button></div>
+        }
+      }
+      @case ('calendar') {
+        <h2>Calendario de demostración</h2>
+        <ol class="calendar-list">
+          @for (entry of calendar(); track entry.id) {
+            <li><button type="button" class="link-button" [attr.aria-pressed]="slot === entry.id" (click)="readRoster(entry.id)">{{ entry.scheduled_at | date:'EEE d MMM, HH:mm':'-0500':'es-PE' }}</button>
+              <span>Sesión {{ entry.number }} · {{ entry.title }} · {{ slotStates[entry.status] }}</span></li>
+          } @empty { <li>Todavía no hay programas preparados para tus asignaturas de este grupo.</li> }
+        </ol>
+        @if (roster(); as value) {
+          <h3 tabindex="-1">Asistencia de la sesión {{ value.slot.number }}</h3>
+          <p>El recuento usa estados revisados. Cobertura de tus asignaciones: {{ value.coverage }} de 12 fechas.</p>
+          <dl class="metrics-strip">
+            @for (week of value.weeks; track week.week) { <div><dt>Semana {{ week.week }}</dt><dd>{{ week.present }}/{{ week.reviewed }}</dd><small>Presentes / revisiones</small></div> }
+          </dl>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Revisión de asistencia">
+            <table><thead><tr><th scope="col">Código</th><th scope="col">Estado revisado</th><th scope="col">Asistencias</th></tr></thead>
+              <tbody>@for (item of value.students; track item.id) {
+                <tr><td><button class="link-button" type="button" (click)="choose(item)">{{ item.code }}</button></td>
+                  <td>{{ attendance[item.history.length ? item.history[0].status : 'pending'] }}</td>
+                  <td>{{ item.present }} de {{ value.coverage }} @if (item.criterion_available) { · {{ item.present >= 10 ? 'Alcanza 10 de 12' : 'Por debajo de 10 de 12' }} }</td></tr>
+              } @empty { <tr><td colspan="3">Este grupo aún no tiene matrículas de demostración.</td></tr> }</tbody>
+            </table>
+          </div>
+          @if (learner; as student) {
+            <form class="carry-note reflection-form" (ngSubmit)="review()">
+              <h3>Revisión de {{ student.code }}</h3>
+              <label>Estado <select name="state" [(ngModel)]="reviewState">@for (key of ['pending','present','absent','interrupted','incomplete','technical']; track key) { <option [value]="key">{{ attendance[key] }}</option> }</select></label>
+              <label>Sesión como evidencia <select name="evidence" [(ngModel)]="evidence"><option value="">Evidencia descrita abajo</option>
+                @for (item of student.sessions; track item.id) { <option [value]="item.id">{{ item.scheduled_at | date:'d MMM y, HH:mm':'-0500':'es-PE' }} · {{ phases[item.phase] }}</option> }
+              </select></label>
+              <label>Justificación de la revisión <textarea name="evidenceText" minlength="3" maxlength="700" required [(ngModel)]="reviewText"></textarea></label>
+              <button class="button button--primary" type="submit" [disabled]="saving() || value.slot.status !== 'held'">Guardar revisión</button>
+              @if (student.history.length) { <details><summary>Historial de asistencia</summary>
+                @for (entry of student.history; track entry.revision) { <p>{{ entry.at | date:'d MMM, HH:mm':'-0500':'es-PE' }} · {{ attendance[entry.status] }} · {{ entry.text }}</p> }
+              </details> }
+            </form>
+          }
+        }
+      }
+    }
+  } @else if (!loading()) { <p class="feature-empty">Los grupos aparecerán cuando tengas una asignación activa.</p> }
+</section>

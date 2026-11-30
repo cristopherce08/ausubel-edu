@@ -1,0 +1,427 @@
+<section class="feature research">
+  <header class="research-heading">
+    <div><h1>Centro de Investigación</h1><p>Prepara instrumentos, administra las mediciones y revisa la disponibilidad de datos del estudio.</p></div>
+    <button class="button button--quiet" type="button" (click)="startNew()" [disabled]="busy()">Nuevo estudio</button>
+  </header>
+  <div class="research-picker">
+    <label>Estudio <select aria-label="Estudio" [ngModel]="study()?.id ?? ''" (ngModelChange)="open($event)" [disabled]="busy()">
+      <option value="" disabled>Seleccionar</option>
+      @for (item of studies(); track item.id) { <option [value]="item.id">{{ item.title }}</option> }
+    </select></label>
+  </div>
+  @if (error()) { <p role="alert" class="form-error">{{ error() }}</p> }
+  <p class="notice" role="status">{{ busy() ? 'Consultando registros…' : status() }}</p>
+  @if (!study() || editing) {
+    <form class="research-section feature-form" (ngSubmit)="saveStudy()">
+      <h2>{{ editing ? 'Editar protocolo' : 'Configurar un estudio' }}</h2>
+      <label>Título <input name="title" [(ngModel)]="studyForm.title" required maxlength="220"></label>
+      <label>Institución <input name="institution" [(ngModel)]="studyForm.institution" required maxlength="180"></label>
+      <label>Descripción <textarea name="description" [(ngModel)]="studyForm.description" required maxlength="1500"></textarea></label>
+      <div class="fields">
+        <label>Población de referencia <input name="population" type="number" min="1" [(ngModel)]="studyForm.population" required></label>
+        <label>Muestra prevista <input name="target" type="number" min="1" [(ngModel)]="studyForm.target" required></label>
+        <label>Piloto previsto <input name="pilotTarget" type="number" min="1" [(ngModel)]="studyForm.pilot_target" required></label>
+      </div>
+      <div class="fields">
+        <label>Sección de cuarto <select name="section" [(ngModel)]="studyForm.section_id" (ngModelChange)="studyForm.program_id=''">
+          <option value="">Sin sección</option>@for (item of profile()?.sections ?? []; track item.id) { <option [value]="item.id">{{ item.name }} · {{ item.period }}</option> }
+        </select></label>
+        <label>Calendario vinculado <select name="calendar" [(ngModel)]="studyForm.program_id">
+          <option value="">Sin calendario</option>@for (item of programs(); track item.id) { <option [value]="item.id">{{ item.title }}</option> }
+        </select></label>
+      </div>
+      <label class="check-field"><input type="checkbox" name="synthetic" [(ngModel)]="studyForm.synthetic" [disabled]="editing"> Estudio de demostración con participantes ficticios</label>
+      <div class="research-actions"><button type="submit" class="button button--primary" [disabled]="busy()">Guardar protocolo</button>
+        @if (editing) { <button type="button" class="link-button" (click)="editing=false">Cancelar edición</button> }
+      </div>
+    </form>
+  } @else if (study(); as s) {
+    <header class="study-banner">
+      <p class="demo-label">{{ s.synthetic ? 'Demostración · Datos sintéticos' : 'Protocolo sin habilitación institucional' }}</p>
+      <h2>{{ s.title }}</h2>
+      <p>{{ s.institution }} · {{ phaseNames[s.state] }} · Revisión {{ s.revision }}</p>
+    </header>
+    <nav class="research-tabs" aria-label="Secciones de investigación">
+      @for (entry of tabs; track entry[0]) { <button type="button" [attr.aria-current]="tab() === entry[0] ? 'page' : null" [disabled]="busy()" (click)="changeTab(entry[0])">{{ entry[1] }}</button> }
+    </nav>
+    @if (['people','applications','data','exports'].includes(tab())) {
+      <div class="research-picker">
+        <label>Cohorte <select aria-label="Cohorte" [ngModel]="cohort()?.id ?? ''" [disabled]="busy()" (ngModelChange)="changeCohort($event)">
+          <option value="" disabled>Seleccionar cohorte</option>
+          @for (group of s.cohorts; track group.id) { <option [value]="group.id">{{ group.name }} · {{ group.participants }} participantes</option> }
+        </select></label>
+      </div>
+    }
+    @switch (tab()) {
+      @case ('protocol') {
+        <section class="protocol-grid">
+          <div>
+            <h2>Secuencia del protocolo</h2>
+            <ol class="protocol-line" aria-label="Etapas del estudio">
+              @for (stage of flow; track stage) {
+                <li [attr.aria-current]="stage === s.state ? 'step' : null">{{ phaseNames[stage] }}</li>
+              }
+            </ol>
+          </div>
+          <aside class="protocol-notes">
+            <span>Un grupo</span><ol class="design-sequence" aria-label="Pretest, intervención y postest"><li>O1</li><li>X</li><li>O2</li></ol>
+            <p>{{ s.description }}</p>
+            <dl>
+              <div><dt>Población de referencia</dt><dd>{{ s.population }}</dd></div>
+              <div><dt>Muestra prevista</dt><dd>{{ s.target }}</dd></div>
+              <div><dt>Piloto previsto</dt><dd>{{ s.pilot_target }}</dd></div>
+              <div><dt>Calendario</dt><dd>{{ s.program_id ? 'Vinculado' : 'Sin vincular' }}</dd></div>
+              <div><dt>Autorización institucional</dt><dd>{{ statuses[institutionAuth()] }}</dd></div>
+            </dl>
+            <div class="research-actions">
+              @if (s.can_manage && ['draft','preparation'].includes(s.state)) { <button class="button button--quiet" type="button" (click)="editStudy()">Editar protocolo</button> }
+              @if (s.can_manage && nextPhase()) { <button class="button button--primary" type="button" (click)="advance()" [disabled]="busy()">Pasar a {{ phaseNames[nextPhase()] }}</button> }
+            </div>
+            @if (s.synthetic && s.owner && s.state === 'intervention') {
+              <details><summary>Registrar excepción del calendario</summary>
+                <label>Motivo <select [(ngModel)]="exceptionReason"><option value="calendar_cancelled">Cancelación de fecha</option><option value="technical_interruption">Interrupción técnica</option></select></label>
+                <label>Referencia de la decisión <input [(ngModel)]="exceptionReference"></label>
+                <button class="button button--quiet" type="button" [disabled]="busy() || exceptionReference.length < 3" (click)="requestException()">Registrar excepción</button>
+              </details>
+            }
+            @if (s.program_id) { <a [routerLink]="['/espacio', actor()?.role, 'programa']">Consultar calendario de intervención</a> }
+          </aside>
+        </section>
+        <section class="research-section">
+          <h2>Operacionalización del cuestionario</h2>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Matriz de operacionalización">
+            <table><thead><tr><th scope="col">Dimensión</th><th scope="col">Indicador</th><th scope="col">Reactivos</th></tr></thead>
+            <tbody>@for (row of construct; track row[1]) { <tr><td>{{ row[0] }}</td><td>{{ row[1] }}</td><td>{{ row[2] }}</td></tr> }</tbody></table>
+          </div>
+        </section>
+      }
+      @case ('people') {
+        <section class="research-section">
+          <h2>Autorizaciones de participación</h2>
+          <div class="fields">
+            <label>Estado <select [(ngModel)]="authorizationStatus"><option value="verified">Verificada</option><option value="pending">Pendiente</option><option value="revoked">Revocada</option></select></label>
+            <label>Referencia del expediente <input [(ngModel)]="authorizationReference" placeholder="FIC-AUT-01" maxlength="160"></label>
+            <button class="button button--quiet" type="button" [disabled]="busy() || !s.synthetic || authorizationReference.length < 3" (click)="verify('institution')">Registrar autorización institucional</button>
+          </div>
+          <p>Autorización institucional {{ statuses[institutionAuth()] }}. Registra aparte el consentimiento del representante y el asentimiento del estudiante.</p>
+        </section>
+        <form class="research-section feature-form" (ngSubmit)="addCohort()">
+          <h2>Crear cohorte</h2>
+          <div class="fields">
+            <label>Nombre de cohorte <input name="name" [(ngModel)]="cohortName" maxlength="120" required></label>
+            <label>Categoría <select name="category" [(ngModel)]="cohortKind"><option value="demo">Demostración</option><option value="pilot">Piloto</option><option value="experimental">Experimental</option></select></label>
+            <label>Recorrido <select name="track" [(ngModel)]="cohortTrack"><option value="pilot">Piloto</option><option value="experimental">Experimental</option></select></label>
+            <label>Grupo <select name="group" [(ngModel)]="cohortSection"><option value="">Sin grupo</option>
+              @for (item of profile()?.sections ?? []; track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+            </select></label>
+            <button class="button button--quiet" type="submit" [disabled]="busy()">Crear cohorte</button>
+          </div>
+        </form>
+        @if (cohort(); as group) {
+          <section class="research-section"><h2>{{ group.name }}</h2>
+            <div class="fields">
+              <label>Cuenta estudiantil ficticia <select [(ngModel)]="demoAccount"><option value="">Código sin cuenta vinculada</option>
+                @for (account of groupAccounts(); track account.id) { <option [value]="account.id">{{ account.code }}</option> }
+              </select></label>
+              <button class="button button--quiet" type="button" [disabled]="busy() || group.kind !== 'demo'" (click)="addPerson()">Generar código seudonimizado</button>
+            </div>
+            <label>Participante <select [(ngModel)]="personId"><option value="">Seleccionar participante</option>
+              @for (person of people(); track person.id) { <option [value]="person.id">{{ person.code }} · {{ statuses[person.state] }}</option> }
+            </select></label>
+            @if (personId) {
+              <div class="research-actions">
+                <button class="button button--quiet" type="button" (click)="verify('representative')" [disabled]="busy() || authorizationReference.length < 3">Registrar consentimiento</button>
+                <button class="button button--quiet" type="button" (click)="verify('assent')" [disabled]="busy() || authorizationReference.length < 3">Registrar asentimiento</button>
+                <button class="button button--primary" type="button" (click)="setPerson('active')" [disabled]="busy()">Activar participación</button>
+                <button class="link-button" type="button" (click)="setPerson('withdrawn')" [disabled]="busy()">Registrar retiro</button>
+              </div>
+            }
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Participantes y permisos">
+              <table><thead><tr><th scope="col">Código</th><th scope="col">Participación</th><th scope="col">Consentimiento</th><th scope="col">Asentimiento</th></tr></thead>
+              <tbody>@for (p of people(); track p.id) { <tr><td>{{ p.code }}</td><td>{{ statuses[p.state] }}</td>
+                <td>{{ statuses[p.authorizations['representative']?.status || 'pending'] }}</td><td>{{ statuses[p.authorizations['assent']?.status || 'pending'] }}</td></tr>
+              } @empty { <tr><td colspan="4">Esta cohorte todavía no tiene participantes.</td></tr> }</tbody></table>
+            </div>
+          </section>
+        }
+      }
+      @case ('instruments') {
+        <form class="research-section feature-form" (ngSubmit)="createInstrument()">
+          <h2>Catálogo de instrumentos</h2>
+          <div class="fields"><label>Tipo <select name="kind" [(ngModel)]="instrumentKind">
+            @for (key of ['paar','sus','expert','technical']; track key) { <option [value]="key">{{ instrLabels[key] }}</option> }
+          </select></label><label>Nombre del instrumento <input name="iname" [(ngModel)]="instrumentName" minlength="3" required></label>
+          <button class="button button--quiet" type="submit" [disabled]="busy()">Añadir instrumento</button></div>
+        </form>
+        @if (s.instruments.length) {
+          <section class="research-section">
+            <h2>Versiones y reactivos</h2>
+            <div class="fields">
+              <label>Instrumento <select aria-label="Instrumento" [(ngModel)]="instrumentId" (ngModelChange)="chooseVersion('')">
+                <option value="">Seleccionar</option>@for (item of s.instruments; track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+              </select></label>
+              <label>Versión <select aria-label="Versión" [ngModel]="versionId" (ngModelChange)="chooseVersion($event)">
+                <option value="">Nueva versión</option>
+                @for (row of versions(); track row.id) { <option [value]="row.id">{{ row.name }} · v{{ row.number }} · {{ phaseNames[row.state] }}</option> }
+              </select></label>
+            </div>
+            @if (version(); as v) {
+              <p>{{ v.synthetic ? 'Instrumento de demostración sin validación' : 'Documento de trabajo' }} · {{ phaseNames[v.state] }}</p>
+              @if (v.fingerprint) { <p class="hash"><strong>Huella de versión</strong> <code>{{ v.fingerprint }}</code></p> }
+              <div class="fields">
+                <label>Referencia de revisión <input [(ngModel)]="reference" placeholder="ACTA-DEMO-01"></label>
+                @if (nextVersion() && nextVersion() !== 'retired' && (!v.synthetic || nextVersion() !== 'approved')) {
+                  <button type="button" class="button button--quiet" [disabled]="busy() || reference.length < 3" (click)="versionState(nextVersion())">{{ phaseNames[nextVersion()] }}</button>
+                }
+                @if (v.state !== 'retired') { <button type="button" class="link-button" [disabled]="busy() || reference.length < 3" (click)="versionState('retired')">Retirar versión</button> }
+              </div>
+            }
+            @if (instrumentId) {
+              <div class="feature-form">
+                <label>Instrucciones <textarea [(ngModel)]="definition.instructions" maxlength="1500" rows="3"></textarea></label>
+                <div class="fields"><label>Idioma <select [(ngModel)]="definition.locale"><option value="es-PE">Español de Perú</option><option value="es">Español</option></select></label>
+                  <label>Importar reactivos TXT <input type="file" accept=".txt,text/plain" (change)="importItems($event)"></label></div>
+                <label>Reactivos, uno por línea <textarea [(ngModel)]="itemText" rows="10" spellcheck="true"></textarea></label>
+                <label>Referencias bibliográficas, una por línea
+                  <textarea [ngModel]="definition.bibliography.join('\n')" (ngModelChange)="definition.bibliography = $event.split('\n')" rows="2"></textarea>
+                </label>
+                <details><summary>Criterios, escala y reglas</summary>
+                  <div class="fields">
+                    <label>Criterios, separados por coma <input [ngModel]="definition.expert_scale.criteria.join(', ')" (ngModelChange)="definition.expert_scale.criteria=$event.split(',').map(trimText)"></label>
+                    <label>Mínimo <input type="number" [(ngModel)]="definition.expert_scale.minimum"></label>
+                    <label>Máximo <input type="number" [(ngModel)]="definition.expert_scale.maximum"></label>
+                  </div>
+                  <label>Opciones de respuesta, una por línea <textarea [(ngModel)]="scaleText" rows="3" placeholder="Usar escala estándar del tipo"></textarea></label>
+                  <p>PAAR usa sumas directas y SUS se ajusta por posición. Los baremos por dimensión requieren una referencia de aprobación.</p>
+                  @for (key of dimensionKeys; track key) {
+                    <div class="fields">
+                      <label>{{ key }} · Máximo bajo <input type="number" min="8" max="38" [ngModel]="definition.dimension_cuts[key]?.[0] ?? null" (ngModelChange)="changeCut(key, 0, $event)"></label>
+                      <label>{{ key }} · Máximo medio <input type="number" min="9" max="39" [ngModel]="definition.dimension_cuts[key]?.[1] ?? null" (ngModelChange)="changeCut(key, 1, $event)"></label>
+                    </div>
+                  }
+                  <label>Referencia aprobada para baremos <input [(ngModel)]="definition.dimension_approval_reference"></label>
+                </details>
+                <div class="research-actions">
+                  @if (version()?.state === 'draft') { <button type="button" class="button button--quiet" [disabled]="busy()" (click)="saveVersion(false)">Guardar borrador</button> }
+                  <button type="button" class="button button--primary" [disabled]="busy() || !itemText.trim()" (click)="saveVersion(true)">Guardar como nueva versión</button>
+                </div>
+              </div>
+            }
+          </section>
+        }
+      }
+      @case ('reviews') {
+        <section class="research-section">
+          <h2>Juicio de expertos</h2>
+          <label>Versión a evaluar <select [ngModel]="versionId" (ngModelChange)="chooseVersion($event)"><option value="">Seleccionar versión</option>
+            @for (row of versions(); track row.id) { <option [value]="row.id">{{ row.name }} · v{{ row.number }}</option> }
+          </select></label>
+          @if (!s.can_read) { <p class="feature-empty">Este estudio requiere permiso de lectura de evaluaciones.</p> }
+          @else if (judges(); as value) {
+            <div class="fields"><label>Código del evaluador <input [(ngModel)]="expertCode" maxlength="24"></label>
+              <button class="button button--quiet" type="button" (click)="assignJudge()" [disabled]="busy() || version()?.state !== 'experts' || value.experts.length >= 5">Asignar evaluador</button>
+            </div>
+            <ul class="research-list">@for (judge of value.experts; track judge.id) {
+              <li><span>{{ judge.code }} · {{ judge.complete ? 'Evaluación registrada' : 'Pendiente' }}</span><button class="link-button" type="button" (click)="selectJudge(judge)">{{ judge.complete ? 'Consultar ficha' : 'Registrar calificaciones' }}</button></li>
+            } @empty { <li>Asigna hasta cinco evaluadores para esta versión.</li> }</ul>
+            @if (selectedJudge; as judge) {
+              <h3>Ficha de {{ judge.code }}</h3>
+              <div class="table-wrap" tabindex="0" role="region" aria-label="Calificación por reactivo">
+                <table><thead><tr><th scope="col">Reactivo</th>@for (criterion of value.scale.criteria; track criterion) { <th scope="col">{{ criterion }}</th> }</tr></thead>
+                <tbody>@for (item of version()?.definition?.items ?? []; track $index; let i=$index) {
+                  <tr><th scope="row">{{ i+1 }}. {{ item }}</th>@for (criterion of value.scale.criteria; track criterion) {
+                    <td><input type="number" [attr.aria-label]="criterion + ' del reactivo ' + (i+1)" [min]="value.scale.minimum" [max]="value.scale.maximum" [(ngModel)]="ratings[criterion][i]" [disabled]="judge.complete"></td>
+                  }</tr>
+                }</tbody></table>
+              </div>
+              <label>Observaciones <textarea [(ngModel)]="observations" maxlength="1500" [disabled]="judge.complete"></textarea></label>
+              @if (!judge.complete) { <button class="button button--primary" type="button" [disabled]="busy() || !reviewComplete()" (click)="saveReview()">Guardar evaluación</button> }
+            }
+            <h3>V de Aiken por reactivo</h3><p>Meta V ≥ 0,80 con cinco expertos. La significación queda pendiente de revisión metodológica.</p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Resultados de V de Aiken">
+              <table><thead><tr><th scope="col">Reactivo</th><th scope="col">Criterio</th><th scope="col">Evaluadores</th><th scope="col">V</th></tr></thead>
+              <tbody>@for (row of value.results; track row.item + row.criterion) { <tr><td>{{ row.item }}</td><td>{{ row.criterion }}</td><td>{{ row.n }}</td><td>{{ row.v === null ? 'Sin datos' : (row.v | number:'1.2-3') }}</td></tr> }</tbody></table>
+            </div>
+          } @else { <p class="feature-empty">Selecciona una versión para consultar su revisión.</p> }
+        </section>
+      }
+      @case ('applications') {
+        <section class="research-section">
+          <h2>Administración de cuestionarios</h2>
+          @if (cohort(); as selected) {
+            <form class="feature-form" (ngSubmit)="createApplication()">
+              <div class="fields">
+                <label>Tipo de aplicación <select name="type" [(ngModel)]="applicationKind">
+                  @for (kind of ['demo','pilot','pretest','posttest','sus']; track kind) { <option [value]="kind">{{ kinds[kind] }}</option> }
+                </select></label>
+                <label>Versión del instrumento <select name="version" required [(ngModel)]="applicationVersion">
+                  <option value="">Seleccionar</option>@for (row of versions(); track row.id) { <option [value]="row.id">{{ row.name }} · v{{ row.number }} · {{ phaseNames[row.state] }}</option> }
+                </select></label>
+              </div>
+              <label>Instrucciones de aplicación <textarea name="instructions" [(ngModel)]="instructions" required maxlength="1500"></textarea></label>
+              <details><summary>Participantes activos · {{ selectedPeople.size }} seleccionados</summary>
+                <ul class="plain-checks">@for (p of people(); track p.id) {
+                  @if (p.state === 'active') { <li><label class="check-field"><input type="checkbox" [checked]="selectedPeople.has(p.id)" (change)="togglePerson(p.id, $any($event.target).checked)">{{ p.code }} @if (!p.linked) { · Sin cuenta vinculada }</label></li> }
+                }</ul>
+              </details>
+              <button class="button button--primary" type="submit" [disabled]="busy() || !selectedPeople.size || !applicationVersion">Preparar aplicación</button>
+            </form>
+            <label>Referencia de apertura, cierre o anulación <input [(ngModel)]="reference" placeholder="ACTA-DEMO-02"></label>
+            <ul class="research-list">@for (a of apps(); track a.id) {
+              <li><div><strong>{{ kinds[a.kind] }}</strong><p>{{ phaseNames[a.state] }} · {{ a.instructions }}</p></div>
+                <div class="research-actions">
+                  @if (s.can_read) { <button class="link-button" type="button" [disabled]="busy()" (click)="applicationProgress(a)">Ver estado de {{ kinds[a.kind] }}</button> }
+                  @if (a.state === 'prepared') { <button class="button button--quiet" type="button" [disabled]="busy() || reference.length < 3" (click)="setApplication(a, 'open')">Abrir</button> }
+                  @if (a.state === 'open') { <button class="button button--quiet" type="button" [disabled]="busy() || reference.length < 3" (click)="setApplication(a, 'closed')">Cerrar</button> }
+                  @if (a.state === 'prepared' || a.state === 'open') { <button class="link-button" type="button" [disabled]="busy() || reference.length < 3" (click)="setApplication(a, 'void')">Anular</button> }
+                </div>
+              </li>
+            } @empty { <li>La cohorte todavía no tiene aplicaciones.</li> }</ul>
+            @if (applicationDetail(); as detail) {
+              <h3>Completitud de {{ kinds[selectedApplication()?.kind ?? 'demo'] }}</h3>
+              @if (detail.sus; as result) {
+                <dl class="key-figures">
+                  <div><dt>SUS medio (0–100)</dt><dd>{{ result.mean === null ? 'Sin datos' : (result.mean | number:'1.1-2') }}</dd></div>
+                  <div><dt>Desviación muestral</dt><dd>{{ result.sd === null ? 'Sin datos' : (result.sd | number:'1.1-2') }}</dd></div>
+                  <div><dt>Respuestas completas</dt><dd>{{ result.valid }}</dd></div>
+                  <div><dt>Criterio &gt; 68</dt><dd>{{ result.meets_target === null ? 'Sin datos' : (result.meets_target ? 'Alcanza' : 'Por debajo') }}</dd></div>
+                </dl>
+              }
+              <div class="table-wrap" tabindex="0" role="region" aria-label="Completitud por participante">
+                <table><thead><tr><th scope="col">Código</th><th scope="col">Estado</th><th scope="col">Reactivos guardados</th></tr></thead>
+                <tbody>@for (p of detail.assignments; track p.code) { <tr><td>{{ p.code }}</td><td>{{ statuses[p.status] }}</td><td>{{ p.answered ?? '—' }}</td></tr> }</tbody></table>
+              </div>
+              <h3>Incidencias de administración</h3>
+              <ul class="research-list">@for (entry of detail.incidents; track entry.id) {
+                <li><div><strong>{{ incidentLabels[entry.kind] }}</strong><p>{{ entry.note }}</p></div><time>{{ entry.recorded_at | date:'d MMM y HH:mm':'-0500':'es-PE' }}</time></li>
+              } @empty { <li>Sin incidencias registradas.</li> }</ul>
+              <form class="fields" (ngSubmit)="recordIncident()">
+                <label>Tipo de incidencia <select name="incidentType" [(ngModel)]="incidentKind">
+                  @for (key of objectKeys(incidentLabels); track key) { <option [value]="key">{{ incidentLabels[key] }}</option> }
+                </select></label>
+                <label>Descripción breve <textarea name="incidentNote" required maxlength="1500" [(ngModel)]="incidentNote"></textarea></label>
+                <button class="button button--quiet" type="submit" [disabled]="busy() || !incidentNote.trim()">Registrar incidencia</button>
+              </form>
+            }
+          } @else { <p class="feature-empty">Crea una cohorte antes de preparar una aplicación.</p> }
+        </section>
+      }
+      @case ('data') {
+        <section class="research-section">
+          @if (!s.can_read) { <h2>Disponibilidad de datos</h2><p class="feature-empty">Consulta al responsable para solicitar permiso.</p> }
+          @else if (cohort()?.track === 'pilot') {
+            <h2>Confiabilidad del piloto</h2>
+            @if (pilot()?.global; as value) {
+              <dl class="key-figures"><div><dt>Alfa global</dt><dd>{{ value.alpha === null ? 'No calculable' : (value.alpha | number:'1.3-3') }}</dd></div>
+                <div><dt>Casos válidos</dt><dd>{{ value.valid }}</dd></div><div><dt>Incompletos</dt><dd>{{ value.incomplete }}</dd></div>
+                <div><dt>Retirados</dt><dd>{{ pilot()?.withdrawn }}</dd></div></dl>
+              <p>Meta α ≥ 0,80. Cálculo con filas completas. Una varianza total nula impide calcular alfa.</p>
+              <div class="table-wrap"><table><thead><tr><th scope="col">Dimensión</th><th scope="col">Alfa</th><th scope="col">Casos válidos</th></tr></thead>
+                <tbody>@for (key of objectKeys(pilot()?.dimensions ?? {}); track key) {
+                  <tr><td>{{ key }}</td><td>{{ pilot()?.dimensions?.[key]?.alpha == null ? 'No calculable' : (pilot()?.dimensions?.[key]?.alpha | number:'1.3-3') }}</td><td>{{ pilot()?.dimensions?.[key]?.valid }}</td></tr>
+                }</tbody></table></div>
+            } @else { <p class="feature-empty">Prepara el cuestionario piloto para consultar su completitud.</p> }
+          } @else {
+            <h2>Matriz de pares y asistencia</h2>
+            <p>La elegibilidad requiere un pretest y postest completos en la misma versión y al menos 10 asistencias revisadas.</p>
+            <label>Motivo de exclusión <select [(ngModel)]="decisionReason"><option value="methodological_review">Revisión metodológica</option>
+              @for (key of ['missing_pair','version_mismatch','insufficient_attendance','withdrawn','authorization_pending']; track key) { <option [value]="key">{{ statuses[key] }}</option> }
+            </select></label>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Matriz de pares y asistencia">
+              <table><thead><tr><th scope="col">Código</th><th scope="col">Pretest</th><th scope="col">Intervención</th><th scope="col">Asistencia</th><th scope="col">Postest</th><th scope="col">SUS</th><th scope="col">Par y decisión</th></tr></thead>
+              <tbody>@for (row of matrix(); track row.participant_id) {
+                <tr><td>{{ row.code }}</td><td>{{ statuses[row.pretest] }}</td><td>{{ row.intervention === 'in_progress' ? 'En curso' : row.intervention === 'closed' ? 'Cerrada' : 'Pendiente' }}</td><td>{{ row.attendance }}/12</td><td>{{ statuses[row.posttest] }}</td><td>{{ statuses[row.sus] }}</td>
+                  <td>{{ row.paired_complete ? 'Par completo' : 'Par pendiente' }}<br>{{ row.reason ? statuses[row.reason] : 'Elegible' }}
+                    @if (row.decision) { <br>{{ row.decision.included ? 'Incluido' : 'Excluido' }} · {{ statuses[row.decision.reason] }} }
+                    @if (['posttest','closed'].includes(s.state)) { <div class="research-actions">
+                      <button class="link-button" type="button" [disabled]="!row.eligible || busy()" (click)="recordDecision(row, true)">Incluir</button>
+                      <button class="link-button" type="button" [disabled]="busy()" (click)="recordDecision(row, false)">Excluir</button></div> }
+                  </td></tr>
+              } @empty { <tr><td colspan="7">Aún no hay participantes para mostrar.</td></tr> }</tbody></table>
+            </div>
+          }
+        </section>
+      }
+      @case ('technical') {
+        <section class="research-section">
+          <h2>Validación técnica</h2>
+          @if (technical(); as t) {
+            <dl class="key-figures"><div><dt>Casos validados</dt><dd>{{ t.validated }}/{{ t.planned }}</dd></div>
+              <div><dt>TCRF</dt><dd>{{ t.tcrf === null ? 'Sin datos' : t.tcrf + ' %' }}</dd></div></dl>
+            <label>Versión de evidencia <select [(ngModel)]="chosenRelease" (ngModelChange)="reloadTechnical()">
+              <option value="">Más reciente</option>@for (rel of t.releases; track rel) { <option [value]="rel">{{ rel }}</option> }
+            </select></label>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Pruebas funcionales">
+              <table><thead><tr><th scope="col">Caso</th><th scope="col">Historia</th><th scope="col">Resultado</th><th scope="col">Evidencia</th></tr></thead>
+              <tbody>@for (row of t.cases; track row.codigo) { <tr><td>{{ row.codigo }}</td><td>{{ row.hu }}</td><td>{{ statuses[row.estado] }}</td><td>{{ row.evidencia }}</td></tr> }
+              @empty { <tr><td colspan="4">Sin ejecuciones registradas para esta versión.</td></tr> }</tbody></table>
+            </div>
+            <h3>Latencia completa</h3>
+            <ul class="research-list">
+              @for (row of t.latencies; track row.thermal + row.load) { <li>
+                <div><strong>{{ statuses[row.thermal] }} · {{ statuses[row.load] }}</strong><p>{{ row.n }} intentos @for (key of objectKeys(row.counts); track key) { · {{ statuses[key] }} {{ row.counts[key] }} }</p></div>
+                <span>{{ row.mean_valid_ms === null ? 'Sin media válida' : ((row.mean_valid_ms / 1000 | number:'1.2-3') + ' s de media') }}</span>
+              </li> } @empty { <li>Sin latencias registradas para esta versión.</li> }
+            </ul>
+          }
+          <div class="fields"><label>Versión técnica <input [(ngModel)]="release" maxlength="32"></label><label>Referencia de evidencia <input [(ngModel)]="technicalReference"></label></div>
+          <div class="fields">
+            <label>Caso <select [(ngModel)]="caseCode">@for (code of caseCodes; track code) { <option [value]="code">{{ code }}</option> }</select></label>
+            <label>Resultado del caso <select [(ngModel)]="caseStatus">@for (key of ['passed','failed','partial','pending']; track key) { <option [value]="key">{{ statuses[key] }}</option> }</select></label>
+            <button class="button button--quiet" type="button" (click)="recordTechnical('cases')" [disabled]="busy() || technicalReference.length < 3">Registrar caso</button>
+          </div>
+          <div class="fields">
+            <label>Modelo <select [(ngModel)]="thermal"><option value="cold">Frío</option><option value="warm">Caliente</option></select></label>
+            <label>Carga <select [(ngModel)]="load">@for (key of ['sequential','concurrent','distributed']; track key) { <option [value]="key">{{ statuses[key] }}</option> }</select></label>
+            <label>Resultado de latencia <select [(ngModel)]="latencyStatus">@for (key of ['valid','rejected','error','timeout']; track key) { <option [value]="key">{{ statuses[key] }}</option> }</select></label>
+            <label>Latencia completa (ms) <input type="number" min="0" [(ngModel)]="elapsed"></label>
+            <button class="button button--quiet" type="button" (click)="recordTechnical('latencies')" [disabled]="busy() || technicalReference.length < 3">Registrar latencia</button>
+          </div>
+        </section>
+      }
+      @case ('exports') {
+        <form class="research-section feature-form" (ngSubmit)="download()">
+          <h2>Exportaciones científicas</h2>
+          <p>El CSV identifica estudio, cohorte, versión del esquema y perfil. Registra la finalidad antes de descargar.</p>
+          @if (!s.can_export || !s.synthetic) { <p class="feature-empty">La descarga requiere un permiso específico y una cohorte de demostración.</p> }
+          <div class="fields"><label>Conjunto de datos <select name="dataset" [(ngModel)]="exportType">
+            @for (key of datasets; track key) { <option [value]="key">{{ datasetLabels[key] }}</option> }
+          </select></label>
+          <label>Referencia de finalidad <input name="purpose" [(ngModel)]="exportPurpose" placeholder="REVISION-DEMO-01" required></label>
+          @if (exportType === 'experts') { <label>Versión <select name="exportVersion" [ngModel]="versionId" (ngModelChange)="chooseVersion($event)">
+            <option value="">Seleccionar</option>@for (row of versions(); track row.id) { <option [value]="row.id">{{ row.name }} · v{{ row.number }}</option> }
+          </select></label> }
+          </div>
+          <button class="button button--primary" type="submit" [disabled]="busy() || !s.can_export || !s.synthetic || !cohort() || exportPurpose.length < 3">Descargar CSV</button>
+        </form>
+      }
+      @case ('audit') {
+        <section class="research-section">
+          <h2>Auditoría científica</h2>
+          @if (s.owner) {
+            <form class="feature-form" (ngSubmit)="saveGrant()">
+              <h3>Permisos específicos del estudio</h3>
+              <label>Investigador <select name="researcher" [(ngModel)]="grantUser">
+                <option value="">Seleccionar</option>@for (entry of profile()?.researchers ?? []; track entry.id) { <option [value]="entry.id">{{ entry.code }}</option> }
+              </select></label>
+              <label>Alcance de acceso <select name="grantCohort" [(ngModel)]="grantCohort">
+                <option value="">Todo el estudio</option>@for (group of s.cohorts; track group.id) { <option [value]="group.id">{{ group.name }}</option> }
+              </select></label>
+              <div class="research-actions">
+                <label class="check-field"><input type="checkbox" name="manage" [(ngModel)]="permissions.manage"> Gestionar</label>
+                <label class="check-field"><input type="checkbox" name="responses" [(ngModel)]="permissions.responses"> Leer respuestas</label>
+                <label class="check-field"><input type="checkbox" name="export" [(ngModel)]="permissions.export"> Exportar</label>
+                <button class="button button--quiet" type="submit" [disabled]="!grantUser || busy()">Guardar permisos</button>
+              </div>
+              <ul class="research-list">@for (entry of grants(); track entry.user_id) { <li>{{ entry.code }} · {{ entry.manage ? 'Gestión' : 'Sin gestión' }} · {{ entry.responses ? 'Respuestas' : 'Sin respuestas' }} · {{ entry.export ? 'Exportación' : 'Sin exportación' }} · {{ entry.cohort_ids ? 'Cohortes asignadas' : 'Todo el estudio' }}</li> }</ul>
+            </form>
+          }
+          <ul class="research-list events">
+            @for (entry of events(); track $index) { <li><time>{{ entry.occurred_at | date:'d MMM y HH:mm':'-0500':'es-PE' }}</time><span>{{ eventNames[entry.action] || entry.action }}</span></li> }
+            @empty { <li>Sin operaciones registradas.</li> }
+          </ul>
+        </section>
+      }
+    }
+  }
+</section>

@@ -1,0 +1,30 @@
+.study-overview { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--space-5); margin-block: var(--space-5); }
+.study-next { padding: var(--space-5); background: var(--mist); border-top: 3px solid var(--primary); }
+.study-next h2, .study-subjects h2 { margin-top: 0; }
+.study-code { color: var(--muted); font-weight: 650; }
+.study-subjects { padding: var(--space-4) 0; }
+.study-subjects p { border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+.study-activity { grid-column: 1 / -1; }
+.activity-row { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.planner-controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.planner-filters { margin: var(--space-4) 0; }
+.week { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0; border-top: 1px solid var(--control-border); border-bottom: 1px solid var(--line); }
+.week > li { min-height: 11.5rem; padding: .5rem; border-right: 1px solid var(--line); }
+.week > li:last-child { border-right: 0; }
+.week header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; color: var(--muted); }
+.week header strong { font-size: 1.4rem; color: var(--primary); font-family: var(--font-display); }
+.week-goal { text-align: start; display: grid; gap: .3rem; width: 100%; color: var(--text); background: var(--mist); border: 0; border-left: 3px solid var(--primary); padding: .5rem; margin: .5rem 0; cursor: pointer; overflow-wrap: anywhere; }
+.week-goal span, .week .link-button { font-size: .82rem; }
+.week-goal progress { width: 100%; accent-color: var(--primary); }
+.goal-editor { padding: var(--space-5); border-top: 3px solid var(--primary); background: var(--mist); margin-top: var(--space-5); }
+.goal-editor > .actions { justify-content: space-between; margin-bottom: var(--space-4); }
+.goal-editor h2 { margin: 0; }
+.subgoals { margin: 0; min-width: 0; border: 1px solid var(--control-border); }
+.subgoal { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-bottom: .65rem; }
+.subgoal label:first-child { flex: 1 1 12rem; }
+.subgoal .check-field { min-height: 2.85rem; }
+@media (max-width: 1000px) { .week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 650px) {
+  .study-overview, .week { grid-template-columns: minmax(0, 1fr); }
+  .week > li { min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+}

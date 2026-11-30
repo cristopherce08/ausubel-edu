@@ -1,0 +1,93 @@
+<section class="feature library">
+  <header class="feature-heading">
+    <h1>Biblioteca curricular</h1>
+    <p>{{ role() === 'student' ? 'Consulta los materiales aprobados de tus asignaturas.' : 'Consulta los materiales y el estado de cada versión.' }}</p>
+  </header>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+  @if (loading()) { <p role="status">Cargando materiales…</p> }
+  <div class="library-controls">
+    <ae-context-picker [contexts]="contexts()" [all]="true" [(contextId)]="filter.context" [(unitId)]="filter.unit" [(topicId)]="filter.topic"/>
+    <div class="actions">
+      <button class="button button--quiet" type="button" (click)="refresh()">Filtrar biblioteca</button>
+      @if (role() === 'teacher') { <button class="button button--primary" type="button" (click)="open()">Cargar documento</button> }
+    </div>
+  </div>
+
+  @if (editing()) {
+    <section class="library-editor">
+      <div class="actions"><h2>{{ newVersion ? 'Cargar nueva versión' : 'Cargar documento' }}</h2><button class="button button--quiet" type="button" (click)="editing.set(false)">Cerrar</button></div>
+      <form class="feature-form" #uploadForm="ngForm" (ngSubmit)="uploadForm.valid && upload()">
+        @if (newVersion) { <p>{{ newVersion.title }} · {{ location(newVersion) }}</p> }
+        @else {
+          <ae-context-picker [contexts]="contexts()" [(contextId)]="draft.context" [(unitId)]="draft.unit" [(topicId)]="draft.topic"/>
+          <div class="form-grid">
+            <label>Título<input [(ngModel)]="draft.title" name="title" required maxlength="160"></label>
+            <label>Autor o procedencia<input [(ngModel)]="draft.provenance" name="provenance" required maxlength="160"></label>
+          </div>
+          <label>Descripción<textarea [(ngModel)]="draft.description" name="description" required maxlength="1500"></textarea></label>
+        }
+        <label>Archivo PDF o DOCX<input type="file" accept=".pdf,.docx" (change)="chooseFile($event)" required></label>
+        @if (error()) { <p class="form-error">{{ error() }}</p> }
+        <button class="button button--primary" [disabled]="busy() || uploadForm.invalid || !uploadFile || !draft.context || !draft.unit">Enviar a extracción</button>
+      </form>
+    </section>
+  }
+
+  <div class="library-layout">
+    <div class="library-list">
+      @for (item of documents(); track item.version_id) {
+        <button class="library-item" type="button" [attr.aria-pressed]="selected()?.version_id === item.version_id" (click)="choose(item)">
+          <span class="library-subject">{{ location(item) }}</span>
+          <strong>{{ item.title }}</strong>
+          <span>{{ approvals[item.approval] }} · {{ indexing[item.technical] }} · v{{ item.version }}</span>
+        </button>
+      } @empty {
+        @if (!loading()) { <p class="feature-empty">No hay materiales para el filtro seleccionado.</p> }
+      }
+    </div>
+    @if (selected(); as item) {
+      <article class="library-detail">
+        <p class="library-subject">{{ location(item) }}</p>
+        <h2>{{ item.title }}</h2>
+        <p>{{ item.description }}</p>
+        <dl>
+          <dt>Procedencia</dt><dd>{{ item.provenance }}</dd>
+          <dt>Versión</dt><dd>{{ item.version }} · {{ item.uploaded_at | date:'dd/MM/yyyy':'-0500' }}</dd>
+          <dt>Responsable</dt><dd>{{ item.uploaded_by_code }}</dd>
+          @if (item.approved_by_code) { <dt>Revisión</dt><dd>{{ item.approved_by_code }} · {{ item.approved_at | date:'dd/MM/yyyy':'-0500' }}</dd> }
+          <dt>Estado pedagógico</dt><dd>{{ approvals[item.approval] }}</dd>
+          <dt>Estado de procesamiento</dt><dd>{{ indexing[item.technical] }} · {{ item.fragment_count }} fragmentos</dd>
+          @if (maintain() && item.extraction_ms !== null) { <dt>Extracción</dt><dd>{{ item.extraction_ms }} ms</dd> }
+          @if (maintain() && item.embedding_ms !== null) { <dt>Embeddings</dt><dd>{{ item.embedding_ms }} ms</dd> }
+          @if (maintain() && item.indexing_ms !== null) { <dt>Índice</dt><dd>{{ item.indexing_ms }} ms</dd> }
+          @if (maintain()) { <dt>Huella SHA-256</dt><dd class="hash">{{ item.sha256 }}</dd> }
+        </dl>
+        @if (item.error) { <p class="form-error" role="alert">{{ errors[item.error] || 'No se pudo completar el procesamiento.' }}</p> }
+        <div class="actions">
+          <a class="button button--quiet" [href]="'/api/library/versions/' + item.version_id + '/file'" download>Descargar archivo</a>
+          @if (maintain() && item.extraction_ms !== null) { <button class="button button--quiet" type="button" (click)="review()">Revisar texto extraído</button> }
+          @if (role() === 'teacher' && item.approval === 'pending' && item.technical === 'extracted') {
+            <button class="button button--primary" type="button" [disabled]="busy()" (click)="action('approve')">Aprobar e indexar</button>
+          }
+          @if (maintain() && item.approval === 'approved' && (item.technical === 'indexed' || item.technical === 'error')) {
+            <button class="button button--quiet" type="button" [disabled]="busy()" (click)="action('reindex')">Reindexar</button>
+          }
+          @if (maintain() && item.technical === 'error') {
+            <button class="button button--quiet" type="button" [disabled]="busy()" (click)="action('retry')">Reintentar procesamiento</button>
+          }
+          @if (role() === 'teacher') { <button class="button button--quiet" type="button" [disabled]="busy()" (click)="open(item)">Nueva versión</button> }
+          @if (maintain() && item.approval !== 'archived') {
+            <button class="link-button" type="button" [disabled]="busy()" (click)="action('archive')">Archivar versión</button>
+          }
+        </div>
+        @if (text(); as paragraphs) {
+          <section class="extracted" aria-label="Texto extraído">
+            <h3>Texto extraído</h3>
+            @for (paragraph of paragraphs; track $index) { <p><strong>{{ paragraph.reference }}</strong><br>{{ paragraph.text }}</p> }
+          </section>
+        }
+      </article>
+    }
+  </div>
+</section>

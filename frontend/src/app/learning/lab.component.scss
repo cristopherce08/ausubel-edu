@@ -1,0 +1,15 @@
+.lab-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.query-panel { padding: var(--space-4); border: 1px solid var(--line); background: var(--surface-raised); }
+.query-panel h2, .index-panel h2 { margin: 0; }
+.index-panel { border-top: 3px solid var(--primary); background: var(--mist); padding: var(--space-4); }
+.index-panel .actions { justify-content: space-between; }
+.index-panel p { margin: .65rem 0 0; border-top: 1px solid var(--line); padding-top: .6rem; }
+.result-panel { margin-top: var(--space-5); }
+.search-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--space-3); border-block: 1px solid var(--line); padding: var(--space-3) 0; }
+.search-metrics div { display: grid; gap: .25rem; }
+.search-metrics span { color: var(--muted); font-size: .82rem; }
+.search-metrics strong { font-variant-numeric: tabular-nums; font-size: 1.15rem; }
+.fragment { padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+.fragment header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.fragment blockquote { border-left: 2px solid var(--primary); padding-left: var(--space-3); margin: var(--space-3) 0; white-space: pre-line; }
+@media (max-width: 850px) { .lab-layout { grid-template-columns: minmax(0, 1fr); } }

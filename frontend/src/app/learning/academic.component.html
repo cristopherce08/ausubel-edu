@@ -1,0 +1,104 @@
+<section class="feature">
+  <header class="feature-heading">
+    @switch (feature()) {
+      @case ('cuentas') { <h1>Cuentas</h1><p>Gestiona accesos ficticios y asigna los roles de la plataforma.</p> }
+      @case ('grupos') { <h1>Administración de grupos</h1><p>Vincula secciones, cursos, matrículas y docentes.</p> }
+      @default { <h1>Gestión académica</h1><p>Configura los periodos y la estructura curricular para cada grado.</p> }
+    }
+  </header>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+  @if (feature() !== 'cuentas') {
+    <div class="catalog-switch" aria-label="Catálogos">
+      @for (option of options(); track option.key) {
+        <button type="button" [attr.aria-pressed]="mode() === option.key" (click)="switchTo(option.key)">{{ option.label }}</button>
+      }
+    </div>
+  }
+
+  <div class="catalog-layout" [class.has-form]="showForm()">
+    <div>
+      <div class="catalog-heading">
+        <h2>{{ feature() === 'cuentas' ? 'Cuentas registradas' : definition().label }}</h2>
+        @if (feature() === 'cuentas') {
+          <button class="button button--primary" type="button" (click)="showAccount()">Nueva cuenta</button>
+        } @else {
+          <button class="button button--primary" type="button" (click)="showRecord()">Nuevo registro</button>
+        }
+      </div>
+      @if (busy() && !showForm()) { <p role="status">Cargando registros…</p> }
+      @if (feature() === 'cuentas') {
+        <div class="data-scroll">
+          <table class="data-table">
+            <thead><tr><th>Código</th><th>Rol</th><th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>
+              @for (item of accounts(); track item.id) {
+                <tr><td><strong>{{ item.code }}</strong></td><td>{{ roleLabel(item.role) }}</td><td>{{ item.active ? 'Activa' : 'Inactiva' }}</td>
+                  <td><button class="link-button" type="button" (click)="showAccount(item)">Editar<span class="visually-hidden"> {{ item.code }}</span></button></td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (rows().length) {
+        <div class="data-scroll">
+          <table class="data-table">
+            <thead><tr>@for (field of definition().fields; track field.key) { <th>{{ field.label }}</th> }<th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>
+              @for (entry of rows(); track entry.id) {
+                <tr>
+                  @for (field of definition().fields; track field.key) { <td>{{ showValue(entry.values[field.key], field.source) }}</td> }
+                  <td>{{ entry.values['active'] ? 'Activo' : 'Inactivo' }}</td>
+                  <td><button class="link-button" type="button" (click)="showRecord(entry)">Editar</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!busy()) {
+        <div class="feature-empty"><p>Aún no hay registros en este catálogo.</p></div>
+      }
+    </div>
+
+    @if (showForm()) {
+      <section class="edit-pane" aria-labelledby="edit-title">
+        <h2 id="edit-title">{{ editing() ? 'Editar registro' : 'Nuevo registro' }}</h2>
+        @if (feature() === 'cuentas') {
+          <form class="feature-form" #accountForm="ngForm" (ngSubmit)="accountForm.valid && save()">
+            <label>Rol<select aria-label="Rol" [(ngModel)]="account.role" name="role">@for (role of roles; track role.key) { <option [value]="role.key">{{ role.label }}</option> }</select></label>
+            @if (!editing()) {
+              <label>Contraseña inicial<input type="password" [(ngModel)]="account.password" name="password" required minlength="16" maxlength="128" autocomplete="new-password"></label>
+              <small class="muted">Usa al menos 16 caracteres. El código se generará al guardar.</small>
+            }
+            <label class="check-field"><input type="checkbox" [(ngModel)]="account.active" name="active"> Cuenta activa</label>
+            <div class="actions"><button class="button button--primary" [disabled]="busy() || accountForm.invalid">Guardar cuenta</button><button class="button button--quiet" type="button" (click)="showForm.set(false)">Cerrar</button></div>
+          </form>
+          @if (editing()) {
+            <form class="feature-form reset-form" #resetForm="ngForm" (ngSubmit)="resetForm.valid && save(true)">
+              <label>Nueva contraseña<input type="password" [(ngModel)]="newPassword" name="newPassword" required minlength="16" maxlength="128" autocomplete="new-password"></label>
+              <button class="button button--quiet" [disabled]="busy() || resetForm.invalid">Restablecer contraseña</button>
+            </form>
+          }
+        } @else {
+          <form class="feature-form" #recordForm="ngForm" (ngSubmit)="recordForm.valid && save()">
+            @for (field of definition().fields; track field.key) {
+              <label>{{ field.label }}
+                @if (field.source; as source) {
+                  <select required [attr.aria-label]="field.label" [disabled]="!!editing()" [(ngModel)]="fields[field.key]" [name]="field.key">
+                    <option value="">Seleccionar</option>
+                    @for (item of values(source); track item.id) { <option [value]="item.id">{{ item.label }}</option> }
+                  </select>
+                } @else if (field.type === 'number') {
+                  <input type="number" min="1" max="20" required [(ngModel)]="fields[field.key]" [name]="field.key">
+                } @else {
+                  <input [type]="field.type ?? 'text'" required maxlength="100" [(ngModel)]="fields[field.key]" [name]="field.key">
+                }
+              </label>
+            }
+            <label class="check-field"><input type="checkbox" [(ngModel)]="fields['active']" name="active"> Registro activo</label>
+            <div class="actions"><button class="button button--primary" [disabled]="busy() || recordForm.invalid">Guardar registro</button><button class="button button--quiet" type="button" (click)="showForm.set(false)">Cerrar</button></div>
+          </form>
+        }
+      </section>
+    }
+  </div>
+</section>

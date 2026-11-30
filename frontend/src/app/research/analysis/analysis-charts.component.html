@@ -1,0 +1,71 @@
+<figure>
+  <figcaption><strong>{{ title() }}</strong><span>{{ subtitle() }}</span></figcaption>
+  @if (empty()) { <p class="empty">Sin datos para este gráfico.</p> }
+  @else {
+    <svg viewBox="0 0 420 225" role="img" [attr.aria-label]="title() + '. ' + subtitle()">
+      <line x1="43" y1="179" x2="406" y2="179" class="axis" /><line x1="43" y1="17" x2="43" y2="179" class="axis" />
+      @for (tick of yTicks(); track $index) {
+        <line x1="43" [attr.y1]="sy(tick)" x2="406" [attr.y2]="sy(tick)" class="grid" />
+        <text x="39" [attr.y]="sy(tick)+4" text-anchor="end">{{ tickY(tick) }}</text>
+      }
+      @switch (mode()) {
+        @case ('histogram') {
+          @for (bin of bins(); track $index; let i=$index) {
+            <rect class="bar" [attr.x]="barX(i)" [attr.y]="sy(bin.count)" [attr.width]="barWidth()" [attr.height]="179-sy(bin.count)">
+              <title>{{ bin.low === bin.high ? label(bin.low) : label(bin.low) + '–' + label(bin.high) }} · {{ bin.count }}</title>
+            </rect>
+            @if (bins().length < 8 || i % interval() === 0) { <text [attr.x]="barX(i)+barWidth()/2" y="196" text-anchor="middle">{{ label(bin.low) }}</text> }
+          }
+        }
+        @case ('frequency') {
+          @for (point of points(); track $index; let i=$index) {
+            <rect [class]="i % 2 ? 'bar-alt' : 'bar'" [attr.x]="barX(i)" [attr.y]="sy(point.y)" [attr.width]="barWidth()" [attr.height]="179-sy(point.y)">
+              <title>{{ point.label }} · {{ point.y }} pares</title>
+            </rect><text [attr.x]="barX(i)+barWidth()/2" y="196" text-anchor="middle">{{ point.label }}</text>
+          }
+        }
+        @case ('qq') {
+          @if (qqLine(); as line) { <line [attr.x1]="sx(line[0][0])" [attr.y1]="sy(line[0][1])" [attr.x2]="sx(line[1][0])" [attr.y2]="sy(line[1][1])" class="reference"/> }
+          @for (p of points(); track $index) {
+            <circle [attr.cx]="sx(p.x)" [attr.cy]="sy(p.y)" r="4.5" class="dot"><title>Teórico {{ label(p.x) }}, observado {{ label(p.y) }}</title></circle>
+          }
+          @for (tick of xTicks(); track $index) { <text [attr.x]="sx(tick)" y="196" text-anchor="middle">{{ tickX(tick) }}</text> }
+        }
+        @case ('box') {
+          @if (summary(); as b) {
+            <line x1="220" x2="220" [attr.y1]="sy(b.low)" [attr.y2]="sy(b.high)" class="whisker"/>
+            <line x1="179" x2="261" [attr.y1]="sy(b.low)" [attr.y2]="sy(b.low)" class="whisker"/>
+            <line x1="179" x2="261" [attr.y1]="sy(b.high)" [attr.y2]="sy(b.high)" class="whisker"/>
+            <rect x="161" width="118" [attr.y]="sy(b.q3)" [attr.height]="sy(b.q1)-sy(b.q3)" class="box"><title>Q1 {{ label(b.q1) }}, mediana {{ label(b.median) }}, Q3 {{ label(b.q3) }}</title></rect>
+            <line x1="161" x2="279" [attr.y1]="sy(b.median)" [attr.y2]="sy(b.median)" class="whisker"/>
+            @for (o of b.outliers; track $index) { <circle cx="220" [attr.cy]="sy(o)" r="4" class="dot"><title>Atípico observado {{ o }}</title></circle> }
+            <text x="220" y="196" text-anchor="middle">Diferencias</text>
+          }
+        }
+        @case ('trajectory') {
+          @for (pair of pairs(); track $index; let i=$index) {
+            <g [class.highlight]="selected()===i" [class.faded]="selected() !== null && selected() !== i">
+              <line x1="121" [attr.y1]="sy(pair[0])" x2="327" [attr.y2]="sy(pair[1])" class="trajectory" />
+              <circle cx="121" [attr.cy]="sy(pair[0])" r="3.5" class="dot"/><circle cx="327" [attr.cy]="sy(pair[1])" r="3.5" class="dot"/>
+              <title>Par {{ i+1 }} · {{ pair[0] }} → {{ pair[1] }}</title>
+            </g>
+          }
+          <text x="121" y="196" text-anchor="middle">Pretest O1</text><text x="327" y="196" text-anchor="middle">Postest O2</text>
+        }
+        @case ('effect') {
+          <line x1="43" [attr.y1]="sy(0)" x2="406" [attr.y2]="sy(0)" class="reference"/>
+          @for (point of points(); track $index; let i=$index) {
+            <rect class="bar" [attr.x]="barX(i)" [attr.y]="point.y > 0 ? sy(point.y) : sy(0)" [attr.width]="barWidth()" [attr.height]="effectHeight(point.y)"><title>{{ point.label }} · {{ label(point.y) }}</title></rect>
+            <text [attr.x]="barX(i)+barWidth()/2" y="196" text-anchor="middle">{{ point.label }}</text>
+          }
+        }
+      }
+      <text x="224" y="220" text-anchor="middle" class="caption">{{ axisLabel() }}</text>
+    </svg>
+    @if (mode() === 'trajectory') {
+      <label class="pair-select">Resaltar un par <select (change)="highlight($event)">
+        <option value="">Todos</option>@for (pair of pairs(); track $index; let i=$index) { <option [value]="i">Par {{ i+1 }} · {{ pair[0] }} → {{ pair[1] }}</option> }
+      </select></label>
+    }
+  }
+</figure>

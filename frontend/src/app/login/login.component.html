@@ -1,0 +1,82 @@
+@if (brand(); as identity) {
+  <a class="skip-link" aeFocusTarget="ingresar">Saltar al inicio de sesión</a>
+  <div class="entry">
+    <aside class="study" aria-labelledby="study-title">
+      <div class="brand">
+        <img [src]="identity.logo" alt="" width="46" height="46">
+        <div>
+          <strong>{{ identity.name }}</strong>
+          <span>{{ identity.institution }}</span>
+        </div>
+      </div>
+
+      <div class="study-content">
+        <h2 id="study-title">Aprende a tu<br> propio ritmo<span>.</span></h2>
+        <p>Define una meta, estudia con orientación y termina cada sesión pensando en cómo mejorar.</p>
+      </div>
+
+      <img class="study-graphic" [src]="identity.studyGraphic" alt="" width="560" height="302">
+
+      <ol class="study-phases" aria-label="Fases del aprendizaje autorregulado">
+        <li><span>1</span> Planifica</li>
+        <li><span>2</span> Estudia</li>
+        <li><span>3</span> Reflexiona</li>
+      </ol>
+    </aside>
+
+    <main class="entry-main" id="ingresar" tabindex="-1">
+      <div class="entry-meta">
+        <span class="mode-label"><span class="mode-dot"></span> Demostración local</span>
+      </div>
+      <div class="entry-form">
+        <h1>Inicia sesión</h1>
+        <p class="lead">Usa el código que te asignaron para acceder a tu espacio.</p>
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <div class="field">
+            <label for="code">Código de acceso</label>
+            <div class="input-shell">
+              <lucide-icon [img]="icons.ScanLine" [size]="19" aria-hidden="true"></lucide-icon>
+              <input id="code" formControlName="code" type="text" autocomplete="username"
+                autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Ingresa tu código"
+                [attr.aria-invalid]="form.controls.code.touched && form.controls.code.invalid">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="password">Contraseña</label>
+            <div class="input-shell">
+              <lucide-icon [img]="icons.KeyRound" [size]="19" aria-hidden="true"></lucide-icon>
+              <input id="password" formControlName="password" [type]="showPassword() ? 'text' : 'password'"
+                autocomplete="current-password" maxlength="128" placeholder="Ingresa tu contraseña"
+                [attr.aria-invalid]="form.controls.password.touched && form.controls.password.invalid">
+              <button class="icon-button password-visibility" type="button"
+                [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                (click)="showPassword.set(!showPassword())">
+                <lucide-icon [img]="showPassword() ? icons.EyeOff : icons.Eye" [size]="19" aria-hidden="true"></lucide-icon>
+              </button>
+            </div>
+          </div>
+
+          @if (error()) {
+            <p class="form-error" role="alert">{{ error() }}</p>
+          }
+          <button class="button button--primary login-button" type="submit" [disabled]="pending()" [attr.aria-busy]="pending()">
+            {{ pending() ? 'Ingresando…' : 'Ingresar' }}
+            <lucide-icon [img]="icons.ArrowRight" [size]="20" aria-hidden="true"></lucide-icon>
+          </button>
+        </form>
+
+        <details class="entry-help">
+          <summary>¿Necesitas ayuda para ingresar?</summary>
+          <p>Pide al responsable de la demostración el código y la contraseña de tu cuenta.</p>
+        </details>
+      </div>
+
+      <footer class="entry-footer">
+        <span><lucide-icon [img]="icons.LockKeyhole" [size]="15" aria-hidden="true"></lucide-icon> Acceso privado</span>
+        <span>{{ identity.locality }}</span>
+      </footer>
+    </main>
+  </div>
+}

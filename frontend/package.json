@@ -1,0 +1,31 @@
+{
+  "name": "ausubel-edu-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "ng serve --proxy-config proxy.conf.cjs",
+    "build": "ng build"
+  },
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "dependencies": {
+    "@angular/common": "20.3.35",
+    "@angular/compiler": "20.3.35",
+    "@angular/core": "20.3.35",
+    "@angular/forms": "20.3.35",
+    "@angular/platform-browser": "20.3.35",
+    "@angular/router": "20.3.35",
+    "@fontsource-variable/figtree": "5.3.0",
+    "@fontsource-variable/newsreader": "5.3.0",
+    "lucide-angular": "1.0.0",
+    "rxjs": "7.8.2",
+    "tslib": "2.8.1"
+  },
+  "devDependencies": {
+    "@angular/build": "20.3.43",
+    "@angular/cli": "20.3.43",
+    "@angular/compiler-cli": "20.3.35",
+    "typescript": "5.9.3"
+  }
+}

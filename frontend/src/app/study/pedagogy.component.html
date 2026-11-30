@@ -1,0 +1,77 @@
+<section class="feature pedagogy">
+  <header class="feature-heading lab-heading">
+    <div><h1>Laboratorio pedagógico</h1><p>Evalúa consultas ficticias, orientaciones y fuentes.</p></div>
+    <div class="actions"><button class="button button--quiet" type="button" [disabled]="busy() || warming()" (click)="preheat()">{{ warming() ? 'Preparando…' : 'Preparar modelos' }}</button>
+      <a class="link-button" [routerLink]="ragRoute">Laboratorio RAG</a></div>
+  </header>
+  <p class="muted" aria-live="polite">{{ feedback() }}</p>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  <div class="lab-work">
+    <form class="feature-form lab-input" (ngSubmit)="submit()">
+      <h2>Consulta de prueba</h2>
+      <ae-context-picker [contexts]="contexts()" [(contextId)]="context.id" [(unitId)]="context.unit" [(topicId)]="context.topic"/>
+      <div class="form-grid">
+        <label>Interacción<select aria-label="Interacción" [(ngModel)]="intent" name="intent">
+          <option value="ask">Pregunta</option><option value="attempt">Intento</option><option value="hint">Pista</option>
+          <option value="verify">Comprobación</option><option value="reflect">Metacognición</option>
+        </select></label>
+        <label>Configuración<select aria-label="Configuración" [(ngModel)]="configuration" name="configuration">
+          <option value="focused">Enfocada</option><option value="exploratory">Exploratoria</option>
+        </select></label>
+      </div>
+      <label>Consulta sintética<textarea [(ngModel)]="query" name="query" maxlength="900" placeholder="Ejemplo sobre el tema elegido"></textarea></label>
+      <div class="actions">
+        <button class="button button--primary" [disabled]="busy() || !context.id || query.trim().length < 3">Probar tutor</button>
+        @if (busy()) { <button class="button button--quiet" type="button" (click)="cancel()">Cancelar prueba</button> }
+      </div>
+      @if (busy()) { <p role="status">{{ stageLabels[stage()] }}…</p> }
+    </form>
+    <aside class="lab-history">
+      <h2>Pruebas recientes</h2>
+      @for (item of runs(); track item.id) {
+        <button type="button" class="lab-run" [attr.aria-pressed]="selected()?.id === item.id" (click)="choose(item)">
+          {{ item.input || 'Consulta sin texto guardado' }}<small>{{ metric(item.metrics?.['configuration'], 'configuration') }} · {{ metric(item.metrics?.['total_ms'], 'total_ms') }}</small>
+        </button>
+      } @empty { <p class="muted">Las consultas ejecutadas aparecerán aquí.</p> }
+    </aside>
+  </div>
+
+  @if (selected(); as run) {
+    <div class="lab-results">
+      <section aria-label="Orientación generada">
+        <h2>Orientación y fuentes</h2>
+        <ae-study-turn [turn]="run" roleLabel="Consulta sintética"/>
+        @for (source of run.recovered; track source.number) {
+          <details class="lab-source">
+            <summary>{{ source.title }} · {{ source.reference }} · {{ source.score | number:'1.3-3' }}</summary>
+            <p>{{ source.excerpt }}</p>
+            <p>{{ source.cited ? 'Citada por el tutor' : 'Recuperada sin citar' }}</p>
+          </details>
+        }
+      </section>
+      <section aria-label="Mediciones y evaluación">
+        <h2>Mediciones</h2>
+        <dl class="lab-metrics">
+          @for (entry of measures; track entry[0]) {
+            <div><dt>{{ entry[1] }}</dt><dd>{{ metric(run.metrics?.[entry[0]], entry[0]) }}</dd></div>
+          }
+        </dl>
+        @if (run.status === 'ready') {
+          <form class="feature-form lab-evaluation" (ngSubmit)="score()">
+            <h2>Rúbrica pedagógica</h2>
+            <p>0 ausente · 1 parcial · 2 logrado</p>
+            @for (criterion of criteria; track criterion.key) {
+              <label>{{ criterion.label }} <small>{{ criterion.description }}</small>
+                <select [attr.aria-label]="criterion.label" [(ngModel)]="evaluation[criterion.key]" [name]="criterion.key">
+                  <option [ngValue]="0">0</option><option [ngValue]="1">1</option><option [ngValue]="2">2</option>
+                </select>
+              </label>
+            }
+            <button class="button button--quiet">Guardar evaluación</button>
+            
+          </form>
+        }
+      </section>
+    </div>
+  }
+</section>

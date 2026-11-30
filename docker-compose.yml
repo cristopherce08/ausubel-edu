@@ -1,0 +1,149 @@
+x-frontend: &frontend
+  image: ausubel-edu-frontend:local
+  build:
+    context: ./frontend
+    additional_contexts:
+      nginx_config: ./infrastructure/nginx
+  depends_on:
+    backend:
+      condition: service_healthy
+  networks: [web]
+  volumes:
+    - ./frontend/public/brand:/usr/share/nginx/html/brand:ro
+  healthcheck:
+    test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/nginx-health]
+    interval: 10s
+    timeout: 3s
+    retries: 5
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ejecuta python3 scripts/configure.py}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks: [data]
+    healthcheck:
+      test: [CMD, bash, -ec, 'exec 3<>/dev/tcp/127.0.0.1/6333; printf "GET /readyz HTTP/1.0\r\n\r\n" >&3; read -r status <&3; [[ "$$status" == *" 200 "* ]]']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: ${COMPOSE_PROJECT_NAME:-ausubel-edu}-backend
+    build: ./backend
+    environment: &application-environment
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ejecuta python3 scripts/configure.py}
+      APP_ORIGIN: ${APP_ORIGIN}
+      APP_PROFILE: ${APP_PROFILE}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES}
+      QDRANT_URL: http://qdrant:6333
+      OLLAMA_URL: ${OLLAMA_URL}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL}
+      SERVICE_TIMEOUT_SECONDS: ${SERVICE_TIMEOUT_SECONDS}
+      DOCUMENT_MAX_BYTES: ${DOCUMENT_MAX_BYTES:-10485760}
+      RAG_CHUNK_TOKENS: ${RAG_CHUNK_TOKENS:-520}
+      RAG_OVERLAP_TOKENS: ${RAG_OVERLAP_TOKENS:-60}
+      RAG_MIN_SCORE: ${RAG_MIN_SCORE:-0.47}
+      STUDY_DEMO_PLANNING_SECONDS: ${STUDY_DEMO_PLANNING_SECONDS:-90}
+      STUDY_DEMO_EXECUTION_SECONDS: ${STUDY_DEMO_EXECUTION_SECONDS:-300}
+      STUDY_DEMO_REFLECTION_SECONDS: ${STUDY_DEMO_REFLECTION_SECONDS:-60}
+      STUDY_PRESENCE_SECONDS: ${STUDY_PRESENCE_SECONDS:-25}
+      STUDY_IDLE_ALERT_SECONDS: ${STUDY_IDLE_ALERT_SECONDS:-70}
+      STUDY_ALERT_GAP_SECONDS: ${STUDY_ALERT_GAP_SECONDS:-25}
+      STUDY_ALERT_LIMIT: ${STUDY_ALERT_LIMIT:-4}
+      TUTOR_PROMPT_VERSION: ${TUTOR_PROMPT_VERSION:-ausubel-3}
+      TUTOR_TEMPERATURE: ${TUTOR_TEMPERATURE:-0.15}
+      TUTOR_MAX_TOKENS: ${TUTOR_MAX_TOKENS:-180}
+      TUTOR_CONTEXT_TOKENS: ${TUTOR_CONTEXT_TOKENS:-4096}
+      TUTOR_TIMEOUT_SECONDS: ${TUTOR_TIMEOUT_SECONDS:-38}
+      TUTOR_FRAGMENTS: ${TUTOR_FRAGMENTS:-3}
+      TUTOR_HISTORY_TURNS: ${TUTOR_HISTORY_TURNS:-2}
+      TUTOR_THINK: ${TUTOR_THINK:-false}
+      TUTOR_CONCURRENCY: ${TUTOR_CONCURRENCY:-2}
+      TUTOR_RETENTION_DAYS: ${TUTOR_RETENTION_DAYS:-14}
+    volumes:
+      - curriculum_data:/app/storage
+      - type: bind
+        source: ${HOME}/.local/share/ausubel-edu/keys/${APP_PROFILE}-fields.key
+        target: /run/secrets/ausubel-fields
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    networks: [web, data]
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health/live", timeout=2).close()']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    image: ${COMPOSE_PROJECT_NAME:-ausubel-edu}-backend
+    pull_policy: never
+    command: [python, -m, app.curriculum.worker]
+    environment: *application-environment
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [web, data]
+    volumes:
+      - curriculum_data:/app/storage:ro
+    restart: unless-stopped
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD, python, -c, 'from pathlib import Path; from time import time; assert time() - Path("/tmp/ausubel-worker-heartbeat").stat().st_mtime < 150']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  frontend:
+    <<: *frontend
+    profiles: [demo]
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-4280}:8080"
+
+  frontend-tls:
+    <<: *frontend
+    profiles: [institutional]
+    ports:
+      - "127.0.0.1:${TLS_PORT:-4443}:8443"
+    volumes:
+      - ./frontend/public/brand:/usr/share/nginx/html/brand:ro
+      - ${TLS_DIR:-./.local/tls}:/etc/nginx/tls:ro
+    command: [sh, -ec, 'cp /etc/nginx/ausubel/institutional.conf /etc/nginx/conf.d/site.conf; exec nginx -g "daemon off;"']
+
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  curriculum_data:

@@ -1,0 +1,142 @@
+<section class="feature planner">
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  @if (busy()) { <p role="status">Cargando tu planificación…</p> }
+  @if (overview()) {
+    <div class="study-overview">
+      <div class="study-next">
+        <p class="study-code">Hola, {{ code() }}</p>
+        <h2>Próxima sesión de estudio</h2>
+        @if (upcoming()[0]; as goal) {
+          <strong>{{ goal.title }}</strong>
+          <p>{{ goal.subject }} · {{ goal.scheduled_at | date:'dd/MM, HH:mm':'-0500' }} · {{ goal.duration_minutes }} min</p>
+        } @else {
+          <p>Cuando programes una meta, la encontrarás aquí.</p>
+        }
+        <div class="actions"><a class="button button--primary" routerLink="/espacio/student/planificador">Abrir planificador semanal</a><a class="button button--quiet" routerLink="/espacio/student/estudio">Espacio de aprendizaje</a><a class="link-button" routerLink="/espacio/student/biblioteca">Materiales</a></div>
+      </div>
+      <div class="study-subjects">
+        <h2>Mis asignaturas</h2>
+        @for (course of courses(); track course.offering_id) {
+          <p><strong>{{ course.subject }}</strong> <span class="muted">{{ course.grade }} · {{ course.section }}</span></p>
+        } @empty { <p>Aún no tienes asignaturas asignadas.</p> }
+        <p><strong>{{ upcoming().length }}</strong> metas próximas</p>
+        @for (goal of activity(); track goal.id) {
+          @if (goal.status === 'in_progress') { <p><small>En curso</small><br><strong>{{ goal.title }}</strong></p> }
+        }
+      </div>
+      <div class="study-activity">
+        <h2>Actividad reciente</h2>
+        @for (goal of activity(); track goal.id) {
+          <div class="activity-row"><strong>{{ goal.title }}</strong><span>{{ labels[goal.status] }}</span><span class="muted">{{ goal.updated_at | date:'dd/MM, HH:mm':'-0500' }}</span></div>
+        } @empty { <p class="muted">Aquí aparecerán tus metas y sus cambios.</p> }
+      </div>
+    </div>
+  } @else {
+    <header class="feature-heading">
+      <h1>Planificador semanal</h1>
+      <p>Elige qué quieres alcanzar, reserva tiempo y divide tu meta en pasos.</p>
+    </header>
+    @if (notice()) { <p role="status">{{ notice() }}</p> }
+    <div class="planner-controls">
+      <div class="actions">
+        <button class="button button--quiet" type="button" (click)="changeWeek(-1)" aria-label="Semana anterior">←</button>
+        <button class="button button--quiet" type="button" (click)="changeWeek(0)">Esta semana</button>
+        <button class="button button--quiet" type="button" (click)="changeWeek(1)" aria-label="Semana siguiente">→</button>
+      </div>
+      <strong>Semana del {{ formatter.format(week()) }}</strong>
+      <button class="button button--primary" type="button" [disabled]="!courses().length" (click)="open()">Nueva meta</button>
+    </div>
+    <div class="filters planner-filters">
+      <label>Asignatura
+        <select aria-label="Filtrar por asignatura" [(ngModel)]="filterCourse" (ngModelChange)="loadWeek()">
+          <option value="">Todas</option>
+          @for (course of courses(); track course.offering_id) { <option [value]="course.offering_id">{{ course.subject }} · {{ course.section }}</option> }
+        </select>
+      </label>
+      <label>Estado
+        <select aria-label="Filtrar por estado" [(ngModel)]="filterStatus" (ngModelChange)="loadWeek()">
+          <option value="">Todos</option>
+          @for (status of statuses; track status) { <option [value]="status">{{ labels[status] }}</option> }
+        </select>
+      </label>
+    </div>
+    @if (!courses().length && !busy()) { <p class="feature-empty">Cuando tengas una matrícula activa podrás planificar tus metas.</p> }
+    <ol class="week" aria-label="Agenda semanal">
+      @for (day of days(); track day.key) {
+        <li>
+          <header><span>{{ weekday.format(day.date) }}</span><strong>{{ day.key.slice(8) }}</strong></header>
+          @for (goal of day.goals; track goal.id) {
+            <button class="week-goal" type="button" (click)="open(goal)">
+              <small>{{ goal.scheduled_at | date:'HH:mm':'-0500' }} · {{ goal.duration_minutes }} min</small>
+              <strong>{{ goal.title }}</strong>
+              <span>{{ labels[goal.status] }}</span>
+              <progress [value]="done(goal)" [max]="goal.subgoals.length" [attr.aria-label]="'Submetas completadas ' + done(goal) + ' de ' + goal.subgoals.length"></progress>
+            </button>
+          }
+          @if (courses().length) { <button class="link-button" type="button" [attr.aria-label]="'Añadir meta el ' + formatter.format(day.date)" (click)="open(undefined, day.date)">+ Meta</button> }
+        </li>
+      }
+    </ol>
+    @if (editor()) {
+      <div class="goal-editor">
+        <div class="actions"><h2>{{ selected ? 'Editar meta' : 'Nueva meta' }}</h2><button class="button button--quiet" type="button" (click)="editor.set(false)">Cerrar</button></div>
+        <form class="feature-form" #goalForm="ngForm" (ngSubmit)="goalForm.valid && save()">
+          <label>Título de la meta<input [(ngModel)]="draft.title" name="title" required maxlength="120"></label>
+          <label>Descripción<textarea [(ngModel)]="draft.description" name="description" required maxlength="1000"></textarea></label>
+          <div class="form-grid">
+            <label>Asignatura
+              <select aria-label="Asignatura" [(ngModel)]="draft.offering_id" (ngModelChange)="draft.unit_id = null; draft.topic_id = null" name="offering" required>
+                @for (course of courses(); track course.offering_id) { <option [value]="course.offering_id">{{ course.subject }} · {{ course.section }}</option> }
+              </select>
+            </label>
+            <label>Unidad<select aria-label="Unidad" [(ngModel)]="draft.unit_id" (ngModelChange)="draft.topic_id = null" name="unit">
+              <option [ngValue]="null">Sin unidad</option>
+              @for (unit of context()?.units ?? []; track unit.id) { <option [ngValue]="unit.id">{{ unit.name }}</option> }
+            </select></label>
+            <label>Tema<select aria-label="Tema" [(ngModel)]="draft.topic_id" name="topic">
+              <option [ngValue]="null">Sin tema</option>
+              @for (topic of selectedTopics(); track topic.id) { <option [ngValue]="topic.id">{{ topic.name }}</option> }
+            </select></label>
+          </div>
+          <div class="form-grid">
+            <label>Fecha y hora (Perú)<input type="datetime-local" [(ngModel)]="draft.scheduled_at" name="date" required></label>
+            <label>Duración en minutos<input type="number" min="5" max="240" [(ngModel)]="draft.duration_minutes" name="duration" required></label>
+            <label>Estado de la meta<select aria-label="Estado de la meta" [(ngModel)]="draft.status" name="goalStatus">
+              @for (status of statuses; track status) { <option [value]="status">{{ labels[status] }}</option> }
+            </select></label>
+          </div>
+          <div class="form-grid">
+            <label>Estrategia de estudio<textarea [(ngModel)]="draft.strategy" name="strategy" required maxlength="1000"></textarea></label>
+            <label>Recursos necesarios<textarea [(ngModel)]="draft.resources" name="resources" required maxlength="1000"></textarea></label>
+            <label>Criterio de cumplimiento<textarea [(ngModel)]="draft.criterion" name="criterion" required maxlength="1000"></textarea></label>
+          </div>
+          <fieldset class="subgoals">
+            <legend>Submetas</legend>
+            @for (item of draft.subgoals; track item; let index = $index) {
+              <div class="subgoal">
+                <label>Paso {{ index + 1 }}<input [(ngModel)]="item.title" [name]="'step' + index" required maxlength="160"></label>
+                <label class="check-field"><input type="checkbox" [(ngModel)]="item.done" [name]="'done' + index"> Hecho</label>
+                <button type="button" class="button button--quiet" [disabled]="index === 0" [attr.aria-label]="'Subir paso ' + (index + 1)" (click)="move(index, -1)">↑</button>
+                <button type="button" class="button button--quiet" [disabled]="index === draft.subgoals.length - 1" [attr.aria-label]="'Bajar paso ' + (index + 1)" (click)="move(index, 1)">↓</button>
+                <button type="button" class="link-button" [disabled]="draft.subgoals.length === 1" (click)="draft.subgoals.splice(index, 1)">Quitar</button>
+              </div>
+            }
+            <button type="button" class="button button--quiet" [disabled]="draft.subgoals.length >= 20" (click)="draft.subgoals.push({ title: '', done: false })">Añadir submeta</button>
+          </fieldset>
+          @if (error()) { <p class="form-error">{{ error() }}</p> }
+          <div class="actions">
+            <button class="button button--primary" [disabled]="goalForm.invalid || saving()">Guardar meta</button>
+            @if (selected) { <a class="link-button" routerLink="/espacio/student/estudio" [queryParams]="{ meta: selected.id }">Abrir espacio de aprendizaje</a><button class="button button--quiet" type="button" (click)="loadHistory()">Ver historial</button> }
+          </div>
+        </form>
+        @if (history(); as revisions) {
+          <section aria-label="Historial de la meta"><h3>Historial</h3><ol>
+            @for (item of revisions; track item.revision) {
+              <li>{{ item.changed_at | date:'dd/MM, HH:mm':'-0500' }} · {{ item.snapshot.title }} · {{ labels[item.snapshot.status] }} · prevista el {{ item.snapshot.scheduled_at | date:'dd/MM, HH:mm':'-0500' }}</li>
+            }
+          </ol></section>
+        }
+      </div>
+    }
+  }
+</section>

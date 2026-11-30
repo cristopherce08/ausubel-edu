@@ -1,0 +1,203 @@
+<section class="feature study-room">
+  <header class="room-title">
+    <div><span class="mode-label"><span class="mode-dot"></span> Demostración</span><h1>Espacio de aprendizaje</h1></div>
+    <a class="link-button" routerLink="/espacio/student/planificador">Planificador</a>
+  </header>
+  @if (error()) { <p class="form-error room-message" role="alert">{{ error() }} <button class="link-button" type="button" (click)="reload()">Recuperar sesión</button></p> }
+  @if (loading()) { <p class="room-message" role="status">Cargando tu espacio…</p> }
+  <div class="session-switch">
+    <label>Sesiones guardadas
+      <select aria-label="Sesiones guardadas" [ngModel]="lesson()?.id ?? ''" (ngModelChange)="$event && open($event)">
+        <option value="">Seleccionar sesión</option>
+        @for (item of history(); track item.id) { <option [value]="item.id">{{ item.title }} · {{ labels[item.phase] }}</option> }
+      </select>
+    </label>
+    <label>Meta para una nueva sesión
+      <select aria-label="Meta para una nueva sesión" [(ngModel)]="goalId">
+        <option value="">Seleccionar meta</option>
+        @for (goal of goals(); track goal.id) { <option [value]="goal.id">{{ goal.title }}</option> }
+      </select>
+    </label>
+    <button class="button button--quiet" type="button" [disabled]="saving() || !goalId" (click)="schedule()">Programar sesión</button>
+  </div>
+
+  @if (lesson(); as item) {
+    <div class="phase-bar">
+      <ol aria-label="Fases de la sesión">
+        @for (phase of phaseNames; track phase; let step = $index) {
+          <li [attr.aria-current]="item.phase === phase ? 'step' : null"><span>{{ step + 1 }}</span>{{ labels[phase] }}</li>
+        }
+      </ol>
+      <div class="phase-clock">
+        <span>{{ item.paused ? 'Pausada' : labels[item.phase] }}</span>
+        <strong role="timer" aria-label="Tiempo restante">{{ duration(timeLeft()) }}</strong>
+      </div>
+    </div>
+
+    <div class="room-mobile" aria-label="Áreas de trabajo">
+      <button class="button button--quiet" type="button" [attr.aria-pressed]="view() === 'study'" (click)="view.set('study')">Estudio</button>
+      <button class="button button--quiet" type="button" [attr.aria-pressed]="view() === 'tutor'" (click)="view.set('tutor')">Tutor Ausubel</button>
+    </div>
+
+    <div class="room-columns">
+      <div class="room-work" [class.room-visible]="view() === 'study'">
+        <section class="goal-sheet" aria-labelledby="study-goal">
+          <p class="course-caption">
+            @if (item.curriculum; as context) {
+              {{ context.subject }} · {{ context.grade }}
+              @if (context.unit) { <span> / {{ context.unit }}</span> }
+              @if (context.topic) { <span> / {{ context.topic }}</span> }
+            } @else { Curso sin acceso activo }
+          </p>
+          <h2 id="study-goal">{{ item.plan.title }}</h2>
+          <p>{{ item.plan.description }}</p>
+          <dl class="plan-notes">
+            <div><dt>Estrategia</dt><dd>{{ item.plan.strategy }}</dd></div>
+            <div><dt>Recursos</dt><dd>{{ item.plan.resources }}</dd></div>
+            <div><dt>Criterio personal</dt><dd>{{ item.plan.criterion }}</dd></div>
+          </dl>
+          @if (item.phase === 'planning') {
+            <p><a routerLink="/espacio/student/trayectoria">Consultar mi última reflexión y las submetas pendientes</a></p>
+          }
+          <div class="actions phase-actions">
+            @if (item.phase === 'scheduled') {
+              <button class="button button--primary" type="button" [disabled]="saving()" (click)="act('start')">Iniciar planificación</button>
+            }
+            @if (item.phase === 'planning' && !item.paused) {
+              <label class="check-field"><input type="checkbox" [(ngModel)]="confirmed"> Revisé la meta, los pasos y el material</label>
+              <button class="button button--primary" type="button" [disabled]="!confirmed || saving()" (click)="act('execute', { confirmed: confirmed })">Empezar ejecución</button>
+            }
+            @if (item.phase === 'execution' && !item.paused) {
+              <button class="button button--quiet" type="button" [disabled]="saving()" (click)="act('finish')">Cerrar ejecución</button>
+              @if (!timeLeft()) { <p>El tiempo previsto terminó. Cierra la fase cuando estés listo.</p> }
+            }
+            @if (['planning', 'execution'].includes(item.phase)) {
+              @if (!item.paused) {
+                <label>Motivo de pausa
+                  <select aria-label="Motivo de pausa" [(ngModel)]="pauseReason">
+                    <option value="">Seleccionar</option><option value="break">Descanso</option>
+                    <option value="connection">Conexión</option><option value="materials">Materiales</option>
+                    <option value="accessibility">Ajuste de accesibilidad</option><option value="other">Otro</option>
+                  </select>
+                </label>
+                <button class="button button--quiet" type="button" [disabled]="!pauseReason || saving()" (click)="act('pause', { reason: pauseReason })">Pausar</button>
+              } @else {
+                <button class="button button--primary" type="button" [disabled]="saving()" (click)="act('resume')">Reanudar fase</button>
+              }
+            }
+            @if (['scheduled','planning','execution'].includes(item.phase)) { <button class="link-button" type="button" [disabled]="saving()" (click)="act('cancel')">Cancelar sesión</button> }
+          </div>
+          @if (['reflection_pending','reflection','completed'].includes(item.phase)) {
+            <a class="button" routerLink="/espacio/student/reflexion" [queryParams]="{sesion: item.id}">{{ item.phase === 'completed' ? 'Ver resumen final' : 'Abrir autorreflexión' }}</a>
+          }
+          @if (item.phase === 'reflection_pending') {
+            <p class="feature-empty">La ejecución quedó registrada. Esta sesión está pendiente de autorreflexión.</p>
+          }
+        </section>
+
+        <section class="sheet-section" aria-labelledby="subgoals-title">
+          <h2 id="subgoals-title">Pasos de la meta</h2>
+          <ol class="study-steps">
+            @for (step of item.plan.subgoals; track step.id) {
+              <li [class.step-current]="step.id === item.active_subgoal_id">
+                <div><strong>{{ step.title }}</strong><small>{{ step.done ? 'Completada' : step.id === item.active_subgoal_id ? 'En curso' : 'Pendiente' }}</small></div>
+                @if (tutorReady() && step.id && !step.done) {
+                  <div class="actions">
+                    @if (step.id !== item.active_subgoal_id) { <button class="link-button" type="button" [disabled]="saving()" (click)="act('subgoal_start', { subgoal_id: step.id })">Iniciar paso</button> }
+                    <button class="link-button" type="button" [disabled]="saving()" (click)="act('subgoal_done', { subgoal_id: step.id })">Marcar hecho</button>
+                  </div>
+                }
+              </li>
+            }
+          </ol>
+        </section>
+
+        @for (alert of item.alerts; track alert.id) {
+          @if (alert.disposition === 'open') {
+            <aside class="study-alert" aria-label="Aviso de seguimiento">
+              <p>{{ alert.text }}</p>
+              <div class="actions">
+                <button class="link-button" type="button" (click)="dismiss(alert.id, 'accepted')">Lo revisé</button>
+                <button class="link-button" type="button" (click)="dismiss(alert.id, 'dismissed')">Descartar</button>
+              </div>
+            </aside>
+          }
+        }
+
+        <section class="sheet-section" aria-labelledby="material-title">
+          <h2 id="material-title">Material autorizado</h2>
+          <ul class="study-materials">
+            @for (material of materials(); track material.version_id) {
+              <li><a [href]="'/api/library/versions/' + material.version_id + '/file'" (click)="consult(material.version_id)" download>{{ material.title }}</a><small>Versión {{ material.version }}</small></li>
+            } @empty { <li class="muted">Aún no hay materiales aprobados para esta sesión.</li> }
+          </ul>
+        </section>
+
+        <section class="sheet-section" aria-labelledby="tracking-title">
+          <h2 id="tracking-title">Seguimiento</h2>
+          <dl class="study-totals">
+            <div><dt>Actividad registrada</dt><dd>{{ duration(item.times.active_ms) }}</dd></div>
+            <div><dt>Sin interacción detectable</dt><dd>{{ duration(item.times.idle_ms) }}</dd></div>
+            <div><dt>En pausa</dt><dd>{{ duration(item.times.paused_ms) }}</dd></div>
+            <div><dt>Tiempo transcurrido</dt><dd>{{ duration(item.times.wall_ms) }}</dd></div>
+            <div><dt>Consultas</dt><dd>{{ item.counts['consultations'] }}</dd></div>
+            <div><dt>Pistas usadas</dt><dd>{{ item.counts['hints_given'] }}</dd></div>
+            <div><dt>Comprobaciones respondidas</dt><dd>{{ item.counts['checked'] }}</dd></div>
+          </dl>
+          <div class="actions">
+            <button class="link-button" type="button" (click)="readEvents()">Ver historial de sesión</button>
+            @if (tutorReady()) { <button class="link-button" type="button" [disabled]="saving()" (click)="act('alert')">Pedir un recordatorio</button> }
+          </div>
+          @if (events(); as rows) {
+            <ul class="study-events">
+              @for (entry of rows; track $index) {
+                <li>{{ entry.occurred_at | date:'dd/MM HH:mm:ss':'-0500' }} · {{ eventLabel(entry) }}</li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+
+      <section class="tutor-panel" [class.room-visible]="view() === 'tutor'" aria-labelledby="tutor-title">
+        <header><h2 id="tutor-title">Tutor Ausubel</h2><p>Explica lo que intentaste y decide qué apoyo te serviría.</p></header>
+        <div class="tutor-body">
+          @for (turn of turns(); track turn.id) {
+            <ae-study-turn [turn]="turn" [canCheck]="true" (respond)="answer(turn, $event)" (sourceOpened)="consultSource($event)"/>
+          } @empty {
+            <p class="muted">{{ tutorReady() ? 'Empieza por una pregunta o por un paso que ya intentaste.' : 'El acompañamiento se habilita al comenzar la ejecución.' }}</p>
+          }
+          @if (sending()) {
+            <p class="tutor-stage" role="status">{{ statusLabels[stage()] }}…</p>
+            <button class="button button--quiet" type="button" (click)="stop()">Detener respuesta</button>
+          }
+          @if (tutorReady()) {
+            <form class="feature-form tutor-form" (ngSubmit)="send('ask')">
+              <label>Tu consulta o intento<textarea name="question" [(ngModel)]="question" maxlength="900" placeholder="Escribe sobre el tema de la sesión"></textarea></label>
+              <div class="actions">
+                <button class="button button--primary" type="submit" [disabled]="sending() || question.trim().length < 3">Enviar consulta</button>
+                <button class="button button--quiet" type="button" [disabled]="sending() || question.trim().length < 3" (click)="send('attempt')">Revisar mi intento</button>
+              </div>
+              <div class="actions help-tools">
+                <label>Nivel de pista
+                  <select aria-label="Nivel de pista" [(ngModel)]="hint" name="hint">
+                    <option [ngValue]="0">Sugerir siguiente nivel</option>
+                    @for (label of hintNames; track label; let index = $index) { <option [ngValue]="index + 1">{{ index + 1 }} · {{ label }}</option> }
+                  </select>
+                </label>
+                <button class="button button--quiet" type="button" [disabled]="sending()" (click)="send('hint')">Pedir pista</button>
+                <button class="link-button" type="button" [disabled]="sending()" (click)="send('verify')">Comprobar comprensión</button>
+                <button class="link-button" type="button" [disabled]="sending()" (click)="send('reflect')">Revisar mi estrategia</button>
+              </div>
+            </form>
+          }
+          <details class="teacher-help">
+            <summary>Quiero pedir ayuda a mi docente</summary>
+            <p>En tu próxima conversación con el docente, comparte el tema y explica el paso que intentaste.</p>
+          </details>
+        </div>
+      </section>
+    </div>
+  } @else if (!loading()) {
+    <div class="study-empty"><h2>Prepara tu próxima sesión</h2><p>Elige una meta del planificador para empezar. Aquí podrás retomar una sesión guardada.</p></div>
+  }
+</section>

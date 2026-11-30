@@ -1,0 +1,81 @@
+<section class="feature completion">
+  <header class="completion-head">
+    <div><p class="feature-kicker">Configuración de demostración</p><h1>Programa de intervención</h1><p>Prepara un calendario con grupos ficticios de cuarto año.</p></div>
+  </header>
+  <dl class="metrics-strip">
+    <div><dt>Participantes previstos</dt><dd>30</dd></div><div><dt>Semanas</dt><dd>6</dd></div>
+    <div><dt>Sesiones</dt><dd>12</dd></div><div><dt>Minutos por sesión</dt><dd>45</dd></div>
+  </dl>
+  @if (error()) { <p role="alert" class="form-error">{{ error() }}</p> }
+  <p role="status">{{ busy() ? 'Consultando programa…' : status() }}</p>
+  <form class="filters" (ngSubmit)="create()">
+    <label>Nombre del programa ficticio <input name="title" minlength="4" maxlength="100" required [(ngModel)]="title"></label>
+    <label>Grupo <select name="group" [(ngModel)]="section" required><option value="">Seleccionar</option>
+      @for (group of groups(); track group.section_id) { <option [value]="group.section_id">{{ group.grade }} · {{ group.section }} · {{ group.period }}</option> }
+    </select></label>
+    <button type="submit" class="button button--quiet" [disabled]="busy()">Crear programa</button>
+  </form>
+  <div class="completion-grid">
+    <aside class="study-record">
+      <h2>Programas guardados</h2>
+      <ul class="plain-list">@for (item of programs(); track item.id) {
+        <li><button class="link-button" type="button" [disabled]="busy()" (click)="open(item.id)">{{ item.title }}</button><span>{{ programStates[item.status] }}</span></li>
+      } @empty { <li>Todavía no hay programas de demostración.</li> }</ul>
+    </aside>
+    @if (selected(); as value) {
+      <div>
+        <h2>{{ value.title }}</h2><p>{{ value.section }} · {{ programStates[value.status] }}</p>
+        @if (value.status === 'draft') {
+          <div class="completion-actions">
+            <label>Primera fecha ficticia <input type="datetime-local" [(ngModel)]="start"></label>
+            <button type="button" class="button button--quiet" [disabled]="!start || busy()" (click)="generate()">Proponer doce fechas</button>
+          </div>
+          @if (entries.length) {
+            <form (ngSubmit)="save()">
+              <ol class="learning-timeline">
+                @for (row of entries; track row.number) {
+                  <li>
+                    <details [open]="row.number === 1">
+                      <summary>Sesión {{ row.number }} · {{ row.scheduled_at | date:'EEE d MMM, HH:mm':'-0500':'es-PE' }}</summary>
+                      <div class="rating-fields">
+                        <label>Fecha <input type="datetime-local" [name]="'date' + row.number" [attr.id]="'date' + row.number" required [(ngModel)]="row.scheduled_at"></label>
+                        <label>Curso <select [name]="'course' + row.number" [attr.id]="'course' + row.number" required [(ngModel)]="row.offering_id" (change)="row.unit_id=''; row.topic_id=''; row.version_id=''; row.teacher_id=''">
+                          <option value="">Seleccionar</option>@for (item of groupCourses(); track item.offering_id) { <option [value]="item.offering_id">{{ item.subject }}</option> }
+                        </select></label>
+                        <label>Unidad <select [name]="'unit' + row.number" [attr.id]="'unit' + row.number" required [(ngModel)]="row.unit_id" (change)="row.topic_id=''; row.version_id=''">
+                          <option value="">Seleccionar</option>@for (item of units(row); track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+                        </select></label>
+                        <label>Tema <select [name]="'topic' + row.number" [attr.id]="'topic' + row.number" [(ngModel)]="row.topic_id" (change)="row.version_id=''">
+                          <option value="">Toda la unidad</option>@for (item of topics(row); track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+                        </select></label>
+                        <label>Docente asignado <select [name]="'teacher' + row.number" [attr.id]="'teacher' + row.number" required [(ngModel)]="row.teacher_id">
+                          <option value="">Seleccionar</option>@for (item of teachers(row); track item.id) { <option [value]="item.id">{{ item.code }}</option> }
+                        </select></label>
+                        <label>Material aprobado <select [name]="'material' + row.number" [attr.id]="'material' + row.number" required [(ngModel)]="row.version_id">
+                          <option value="">Seleccionar</option>@for (item of materials(row); track item.id) { <option [value]="item.id">{{ item.title }} · v{{ item.version }}</option> }
+                        </select></label>
+                        @if (row.number === 1) { <button type="button" class="button button--quiet" (click)="applyContext()">Usar este contexto en las doce sesiones</button> }
+                      </div>
+                    </details>
+                  </li>
+                }
+              </ol>
+              <button type="submit" class="button" [disabled]="busy() || !entries[0].version_id">Guardar calendario</button>
+            </form>
+          }
+          @if (value.slots?.length === 12) { <button type="button" class="button button--quiet" [disabled]="busy()" (click)="setStatus('ready')">Preparar programa ficticio</button> }
+        } @else {
+          <ol class="calendar-list">@for (entry of value.slots ?? []; track entry.id) {
+            <li><strong>Sesión {{ entry.number }}</strong><span>{{ entry.scheduled_at | date:'EEE d MMM, HH:mm':'-0500':'es-PE' }} · {{ slotStates[entry.status] }}</span>
+              @if (value.status === 'ready' && entry.status === 'scheduled') {
+                <button type="button" class="link-button" [disabled]="busy()" (click)="changeSlot(entry, 'held')">Marcar realizada</button>
+                <button type="button" class="link-button" [disabled]="busy()" (click)="changeSlot(entry, 'cancelled')">Cancelar fecha</button>
+              }
+            </li>
+          }</ol>
+          @if (value.status === 'ready') { <button class="button button--quiet" type="button" [disabled]="busy()" (click)="setStatus('archived')">Archivar programa</button> }
+        }
+      </div>
+    } @else { <p class="feature-empty">Elige un programa para consultar y preparar sus doce fechas.</p> }
+  </div>
+</section>

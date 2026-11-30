@@ -1,0 +1,36 @@
+<svg width="560" height="302" viewBox="0 0 560 302" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1" fill="#f4f5ec" fill-opacity=".22"/>
+    </pattern>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="6.5" refY="4.5" orient="auto-start-reverse">
+      <path d="m2 1 4.5 3.5L2 8" stroke="#e3ed9d" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <path d="M68 40h424v222H68z" fill="url(#dots)"/>
+  <path d="M56 151h448M280 25v252M65 62h430M65 240h430" stroke="#f4f5ec" stroke-opacity=".12"/>
+  <path d="M217 43a135 135 0 0 1 184 84M408 160a135 135 0 0 1-138 123M239 278A135 135 0 0 1 193 58" stroke="#e3ed9d" stroke-width="1.4" stroke-opacity=".9" marker-end="url(#arrow)"/>
+  <g stroke="#e3ed9d" stroke-opacity=".38">
+    <ellipse cx="280" cy="151" rx="184" ry="41" transform="rotate(-16 280 151)"/>
+    <ellipse cx="280" cy="151" rx="184" ry="41" transform="rotate(16 280 151)"/>
+    <circle cx="280" cy="151" r="102" stroke-dasharray="2 6"/>
+  </g>
+  <circle cx="280" cy="151" r="62" fill="#204b40" stroke="#e3ed9d" stroke-opacity=".64"/>
+  <g stroke="#e3ed9d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M280 132c-11-7-27-7-37-1v40c12-5 28-3 37 4 9-7 25-9 37-4v-40c-10-6-26-6-37 1v43M250 142c8-2 14-1 22 2m-22 8c8-2 14-1 22 2m16-10c8-3 14-4 22-2"/>
+    <path d="M301 149v14m-7-7h14M280 113v7m-3.5-3.5h7"/>
+  </g>
+  <path d="M80 105h52l27 19M410 139l24-19h52M257 282h-51l-16-11" stroke="#e3ed9d" stroke-opacity=".48"/>
+  <g fill="#153d35" stroke="#e3ed9d" stroke-width="1.4">
+    <circle cx="164" cy="128" r="14"/>
+    <circle cx="412" cy="139" r="14"/>
+    <circle cx="254" cy="281" r="14"/>
+  </g>
+  <g fill="#e3ed9d" font-family="system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle" dominant-baseline="central">
+    <text x="164" y="128">1</text><text x="412" y="139">2</text><text x="254" y="281">3</text>
+  </g>
+  <g fill="#e3ed9d" fill-opacity=".75">
+    <circle cx="80" cy="105" r="2.5"/><circle cx="486" cy="120" r="2.5"/><circle cx="190" cy="271" r="2.5"/>
+    <circle cx="127" cy="197" r="3"/><circle cx="457" cy="167" r="3"/>
+  </g>
+</svg>

@@ -1,0 +1,43 @@
+<section class="feature lab">
+  <header class="feature-heading"><h1>Laboratorio RAG</h1><p>Explora qué fragmentos recupera el índice curricular y comprueba su fuente.</p><a class="link-button" [routerLink]="pedagogyRoute">Evaluar el tutor</a></header>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  <div class="lab-layout">
+    <form class="feature-form query-panel" #searchForm="ngForm" (ngSubmit)="searchForm.valid && search()">
+      <h2>Consulta semántica</h2>
+      <ae-context-picker [contexts]="contexts()" [contextId]="context" [unitId]="unit" [topicId]="topic"
+        (contextIdChange)="context = $event; inspect()" (unitIdChange)="unit = $event; inspect()" (topicIdChange)="topic = $event; inspect()"/>
+      <label>Consulta<textarea name="query" [(ngModel)]="query" required minlength="3" maxlength="1000" placeholder="Escribe una pregunta curricular"></textarea></label>
+      <button class="button button--primary" [disabled]="searchForm.invalid || !context || loading()">{{ loading() ? 'Buscando…' : 'Buscar fragmentos' }}</button>
+    </form>
+    <aside class="index-panel" aria-labelledby="index-title">
+      <div class="actions"><h2 id="index-title">Estado del índice</h2><button class="link-button" type="button" [disabled]="!context" (click)="inspect()">Actualizar índice</button></div>
+      @for (item of documents(); track item.version_id) {
+        <p><strong>{{ item.title }}</strong><br>{{ approval[item.approval] }} · {{ indexing[item.technical] }} · {{ item.fragment_count }} fragmentos</p>
+      } @empty {
+        <p>{{ context ? 'El alcance seleccionado aún no tiene versiones.' : 'Selecciona una asignatura para consultar sus versiones.' }}</p>
+      }
+    </aside>
+  </div>
+  @if (result(); as search) {
+    <section class="result-panel" aria-label="Resultados de la búsqueda">
+      <div class="search-metrics">
+        <div><span>Tiempo total</span><strong>{{ search.total_ms }} ms</strong></div>
+        <div><span>Embedding</span><strong>{{ search.embedding_ms }} ms</strong></div>
+        <div><span>Recuperación</span><strong>{{ search.retrieval_ms }} ms</strong></div>
+        <div><span>Modelo</span><strong>{{ state[search.model_state] }}</strong></div>
+        <div><span>Umbral</span><strong>{{ search.threshold | number:'1.2-2' }}</strong></div>
+      </div>
+      <h2>{{ search.results.length ? 'Fragmentos recuperados' : 'Conocimiento insuficiente' }}</h2>
+      @for (item of search.results; track item.fragment_id) {
+        <article class="fragment">
+          <header><strong>{{ item.title }}</strong><span class="status-tag">Similitud {{ item.score | number:'1.3-3' }}</span></header>
+          <p class="muted">Versión {{ item.version }} · {{ item.reference }}</p>
+          <blockquote>{{ item.fragment }}</blockquote>
+          <a [href]="'/api/library/versions/' + item.version_id + '/file'" download>Descargar fuente</a>
+        </article>
+      } @empty {
+        <p class="feature-empty">La consulta no encontró evidencia aprobada que supere el umbral en este alcance.</p>
+      }
+    </section>
+  }
+</section>

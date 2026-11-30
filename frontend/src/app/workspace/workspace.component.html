@@ -1,0 +1,118 @@
+@if (brand(); as identity) {
+  @if (account(); as user) {
+    <a class="skip-link" aeFocusTarget="contenido">Saltar al contenido</a>
+    <div class="workspace" [class.workspace-study]="feature === 'estudio'">
+      <aside class="rail">
+        <div class="rail-brand">
+          <img [src]="identity.logo" alt="" width="39" height="39">
+          <div><strong>{{ identity.name }}</strong><span>{{ identity.institution }}</span></div>
+        </div>
+        <nav aria-label="Navegación del espacio">
+          <a [routerLink]="['/espacio', user.role]"><lucide-icon [img]="icons.House" [size]="18" aria-hidden="true"></lucide-icon> Inicio</a>
+          @for (link of features[user.role]; track link.path) {
+            <a [routerLink]="['/espacio', user.role, link.path]" routerLinkActive="is-current" ariaCurrentWhenActive="page">{{ link.label }}</a>
+          }
+          @if (!feature && user.role === 'admin') {
+            <a aeFocusTarget="servicios"><lucide-icon [img]="icons.Activity" [size]="18" aria-hidden="true"></lucide-icon> Servicios</a>
+          }
+          @if (!feature) {
+            <a aeFocusTarget="guia"><lucide-icon [img]="icons.BookOpen" [size]="18" aria-hidden="true"></lucide-icon> Guía del espacio</a>
+          }
+        </nav>
+        <div class="rail-account">
+          <div class="account">
+            <span class="account-icon"><lucide-icon [img]="icons.roles[user.role]" [size]="19" aria-hidden="true"></lucide-icon></span>
+            <div><strong>{{ content().label }}</strong><span>{{ user.code }}</span></div>
+          </div>
+          @if (logoutError()) { <p class="logout-error" role="alert">{{ logoutError() }}</p> }
+          <button class="button logout-button" type="button" [disabled]="closing()" (click)="logout()">
+            <lucide-icon [img]="icons.LogOut" [size]="17" aria-hidden="true"></lucide-icon>
+            {{ closing() ? 'Cerrando sesión…' : 'Cerrar sesión' }}
+          </button>
+        </div>
+      </aside>
+
+      <main id="contenido" tabindex="-1" class="workspace-main">
+        @switch (feature) {
+          @case ('academico') { <ae-academic feature="academico"/> }
+          @case ('grupos') { <ae-academic feature="grupos"/> }
+          @case ('cuentas') { <ae-academic feature="cuentas"/> }
+          @case ('mis-grupos') { <ae-teaching-groups/> }
+          @case ('biblioteca') { <ae-library/> }
+          @case ('laboratorio') { <ae-rag-lab/> }
+          @case ('estudio') { <ae-study/> }
+          @case ('pedagogia') { <ae-pedagogy/> }
+          @case ('reflexion') { <ae-reflection/> }
+          @case ('trayectoria') { <ae-trajectory/> }
+          @case ('seguimiento') { <ae-followup/> }
+          @case ('investigacion') { <ae-research/> }
+          @case ('estadistica') { <ae-statistical-lab/> }
+          @case ('cuestionarios') { <ae-questionnaire/> }
+          @case ('programa') { <ae-program/> }
+          @case ('planificador') { <ae-planner/> }
+          @default {
+        <header class="workspace-header">
+          @if (user.is_demo) {
+            <span class="mode-label"><span class="mode-dot"></span> Cuenta de demostración</span>
+          }
+          <h1>{{ content().title }}</h1>
+          <p>{{ content().description }}</p>
+        </header>
+
+        @if (user.role === 'admin') {
+          <section id="servicios" tabindex="-1" class="services" aria-labelledby="service-title">
+            <div class="section-heading">
+              <h2 id="service-title">Servicios locales</h2>
+              <button class="button button--quiet" type="button" [disabled]="checking()" (click)="refresh()">
+                <lucide-icon [img]="icons.RefreshCw" [size]="16" aria-hidden="true"></lucide-icon> Actualizar
+              </button>
+            </div>
+            @if (checking()) { <p class="visually-hidden" role="status">Consultando servicios.</p> }
+            @if (servicesError()) { <p class="form-error" role="alert">{{ servicesError() }}</p> }
+            <ul class="service-list" [attr.aria-busy]="checking()">
+              @for (item of checks; track item.key) {
+                <li>
+                  <strong>{{ item.label }}</strong>
+                  @if (checking()) {
+                    <span class="skeleton" aria-hidden="true"></span>
+                  } @else if (statuses()?.[item.key]; as result) {
+                    <span class="service-result" [class.service-result--unavailable]="!result.available">
+                      <lucide-icon [img]="result.available ? icons.CircleCheck : icons.CircleMinus" [size]="17" aria-hidden="true"></lucide-icon>
+                      {{ result.available ? 'Disponible' : 'No disponible' }}
+                    </span>
+                    <span class="service-latency">{{ result.latency_ms }} ms</span>
+                  } @else {
+                    <span>Sin lectura</span>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (user.role === 'student') { <ae-planner [overview]="true"/> }
+        <div class="workspace-content">
+          <section id="guia" tabindex="-1" aria-labelledby="guide-title">
+            <h2 id="guide-title">{{ content().section }}</h2>
+            <ol class="steps">
+              @for (step of content().steps; track step.title) {
+                <li><strong>{{ step.title }}</strong><p>{{ step.description }}</p></li>
+              }
+            </ol>
+          </section>
+          @if (user.role !== 'student') {
+          <section class="empty-state"  aria-labelledby="empty-title">
+            <lucide-icon [img]="icons.BookOpen" [size]="28" aria-hidden="true"></lucide-icon>
+            <h2 id="empty-title">Acceso directo</h2>
+            @if (features[user.role][0]; as item) {
+              <a class="button button--quiet" [routerLink]="['/espacio', user.role, item.path]">Abrir {{ item.label }}</a>
+            }
+          </section>
+          }
+        </div>
+          }
+        }
+      </main>
+    </div>
+  }
+}

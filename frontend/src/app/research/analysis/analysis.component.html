@@ -1,0 +1,277 @@
+<section class="feature analysis">
+  <header class="heading">
+    <div><a routerLink="/espacio/researcher/investigacion">Centro de Investigación</a>
+      <h1>Laboratorio estadístico</h1><p>Depura los pares, revisa los supuestos y guarda una ejecución reproducible.</p>
+    </div>
+    <span class="demo">Demostración · Datos sintéticos</span>
+  </header>
+  <div class="filters">
+    <label>Estudio <select aria-label="Estudio" [ngModel]="study()?.id || ''" (ngModelChange)="selectStudy($event)" [disabled]="busy()">
+      <option value="">Elige un estudio</option>@for (row of studies(); track row.id) { <option [value]="row.id">{{ row.title }}</option> }
+    </select></label>
+    @if (study(); as current) {
+      <label>Cohorte <select aria-label="Cohorte" [ngModel]="cohort()?.id" (ngModelChange)="selectCohort($event)" [disabled]="busy() || current.cohorts.length < 2">
+        @for (row of current.cohorts; track row.id) { <option [value]="row.id">{{ row.name }}</option> }
+      </select></label>
+    }
+    @if (runs().length) {
+      <label>Ejecución <select aria-label="Ejecución" [ngModel]="active()?.id || ''" (ngModelChange)="chooseRun($event)" [disabled]="busy()">
+        <option value="">Selecciona ejecución</option>
+        @for (row of runs(); track row.id) { <option [value]="row.id">{{ row.created_at | date:'dd/MM/yy HH:mm:ss':'-0500':'es-PE' }} · {{ row.dataset_sha256.slice(0,8) }}</option> }
+      </select></label>
+    }
+  </div>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  <p class="notice" role="status">{{ busy() ? 'Consultando el conjunto estadístico…' : status() }}</p>
+  @if (!study() && !busy()) { <p class="feature-empty">Selecciona un estudio de demostración para consultar sus datos.</p> }
+  @if (study(); as s) {
+    @if (!s.can_read) { <p class="feature-empty">El laboratorio requiere permiso de lectura de respuestas en el estudio.</p> }
+    @else if (!s.cohorts.length) { <p class="feature-empty">Todavía no hay una cohorte experimental de demostración asignada.</p> }
+  }
+  @if (preview(); as current) {
+    <nav class="tabs" aria-label="Áreas del laboratorio">
+      @for (entry of tabs; track entry[0]) {
+        <button type="button" [disabled]="busy()" [attr.aria-current]="tab() === entry[0] ? 'page' : null" (click)="openTab(entry[0])">{{ entry[1] }}</button>
+      }
+    </nav>
+    @if (tab() === 'preparation') {
+      @let flow = active()?.result?.flow || current.flow;
+      <section class="page" aria-labelledby="preparation">
+        <h2 id="preparation">Depuración e inclusión</h2>
+        <div class="flow" aria-label="Flujo de inclusión">
+          <div><small>Registros iniciales</small><strong>{{ flow.registered }}</strong><span>Participantes</span></div>
+          <div><small>Mediciones emparejadas</small><strong>{{ flow.authorized_pairs }}</strong><span>Pares autorizados</span></div>
+          <div><small>Criterio de protocolo</small><strong>{{ flow.eligible }}</strong><span>Elegibles para análisis</span></div>
+          <div><small>Conjunto principal</small><strong>{{ flow.included }}</strong><span>Incluidos · {{ flow.excluded }} excluidos</span></div>
+        </div>
+        <div class="section-pair">
+          <div>
+            <h3>Seguimiento de la muestra</h3>
+            <dl class="data-grid">
+              @for (stage of stages; track stage.key) { <div><dt>{{ stage.label }}</dt><dd>{{ flow[stage.key] }}</dd></div> }
+            </dl>
+          </div>
+          <div>
+            <h3>Motivos de exclusión</h3>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Motivos de exclusión">
+              <table><thead><tr><th scope="col">Motivo</th><th scope="col">Principal</th><th scope="col">Concurrente</th></tr></thead>
+              <tbody>@for (key of keys(reason); track key) {
+                <tr><th scope="row">{{ reason[key] }}</th><td>{{ flow.primary_exclusions[key] || 0 }}</td><td>{{ flow.overlapping[key] || 0 }}</td></tr>
+              }</tbody></table>
+            </div>
+            <p class="muted">Cada exclusión se cuenta una vez. Un participante puede tener varios motivos concurrentes.</p>
+            @if (active(); as run) {
+              <p>PAAR pretest disponible en incluidos · n={{ run.result.loss_comparison.included.n }}, media {{ number(run.result.loss_comparison.included.mean) }}.
+              Excluidos · n={{ run.result.loss_comparison.excluded.n }}, media {{ number(run.result.loss_comparison.excluded.mean) }}.</p>
+            }
+          </div>
+        </div>
+      </section>
+      <form class="config" (ngSubmit)="execute()">
+        <div><h3>Congelar una ejecución</h3><p>Se requieren versiones iguales, respuestas completas y 10 asistencias revisadas de 12. Los resultados identifican las decisiones pendientes.</p></div>
+        <div class="fields">
+          <label>Inclusión principal <select name="inclusion" [(ngModel)]="options.inclusion">
+            <option value="eligible">Elegibles sin exclusión registrada</option><option value="confirmed">Solo inclusiones confirmadas</option>
+          </select></label>
+          <label>Selección del contraste <select name="method" [(ngModel)]="options.method">
+            <option value="auto">Según Shapiro–Wilk</option><option value="t">t pareada para revisión</option><option value="wilcoxon">Wilcoxon para revisión</option>
+          </select></label>
+          <label>Valor p de Wilcoxon <select name="wilcoxon" [(ngModel)]="options.wilcoxon">
+            <option value="auto">Exacto condicional cuando procede</option><option value="asymptotic">Aproximación normal</option>
+          </select></label>
+          <label>Versión de evidencia técnica <select name="release" [(ngModel)]="options.release">
+            <option value="">Usar la más reciente</option>@for (release of current.releases; track release) { <option [value]="release">{{ release }}</option> }
+          </select></label>
+        </div>
+        <div class="checks">
+          <label class="check-field"><input type="checkbox" name="holm" [(ngModel)]="options.holm"> Calcular Holm como sensibilidad</label>
+          <label class="check-field"><input type="checkbox" name="continuity" [(ngModel)]="options.continuity"> Corrección por continuidad si se usa aproximación</label>
+          @if (current.exception_available) {
+            <label class="check-field"><input type="checkbox" name="sensitivity" [(ngModel)]="options.sensitivity"> Añadir sensibilidad descriptiva bajo la excepción registrada</label>
+          }
+        </div>
+        @if (!['closed','archived'].includes(current.state)) { <p class="muted">El estudio debe estar cerrado para congelar el conjunto analítico.</p> }
+        <button type="submit" class="button button--primary" [disabled]="busy() || !current.flow.registered || !['closed','archived'].includes(current.state)">Ejecutar análisis</button>
+      </form>
+    } @else if (active(); as run) {
+      @if (['descriptive','assumptions'].includes(tab())) {
+        <label class="variable">Variable analizada <select aria-label="Variable analizada" [ngModel]="variableKey()" (ngModelChange)="variableKey.set($event)">
+          @for (item of all(); track item.key) { <option [value]="item.key">{{ item.row.label }}{{ item.row.exploratory ? ' · Exploratorio' : '' }}</option> }
+        </select></label>
+      }
+      @switch (tab()) {
+        @case ('descriptive') {
+          @if (variable(); as v) {
+            <section class="page"><h2>Estadística descriptiva</h2>
+              <p>{{ v.label }} · {{ v.pre.n }} pares incluidos. Las diferencias se calculan como O2 − O1.</p>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Estadísticos por fase">
+                <table><thead><tr><th scope="col">Estadístico</th><th scope="col">Pretest O1</th><th scope="col">Postest O2</th><th scope="col">Diferencia</th></tr></thead>
+                <tbody>@for (field of statsFields; track field.key) {
+                  <tr><th scope="row">{{ field.label }}</th><td>{{ number(v.pre[field.key]) }}</td><td>{{ number(v.post[field.key]) }}</td><td>{{ number(v.difference[field.key]) }}</td></tr>
+                }</tbody></table>
+              </div>
+              <p>Media de la diferencia {{ number(v.change.absolute) }} puntos · Variación relativa {{ number(v.change.percent) }} %.
+              Hubo {{ v.signs.positive }} diferencias positivas, {{ v.signs.negative }} negativas y {{ v.signs.zero }} iguales a cero.</p>
+              <div class="charts">
+                <ae-analysis-chart mode="trajectory" title="Trayectorias por par" [subtitle]="v.pre.n + ' pares · Puntaje directo'" [pairs]="v.plots.trajectories" axisLabel="Medición"/>
+                @if (v.levels) {
+                  <ae-analysis-chart mode="frequency" title="Frecuencias por nivel" subtitle="Conteo de pares por nivel y fase. B bajo, M medio y A alto." axisLabel="Nivel y medición" [points]="frequency()"/>
+                }
+              </div>
+            </section>
+            @if (v.levels; as levels) {
+              <section class="page"><h3>Distribución y transiciones</h3>
+                <div class="section-pair">
+                  <div class="table-scroll" tabindex="0" role="region" aria-label="Frecuencias absolutas y relativas">
+                    <table><thead><tr><th scope="col">Nivel</th><th scope="col">O1</th><th scope="col">O2</th></tr></thead><tbody>
+                      @for (level of levels.levels; track level; let i=$index) {
+                        <tr><th scope="row">{{ label(level) }}</th><td>{{ levels.pre[i].count }} · {{ number(levels.pre[i].percent) }} %</td><td>{{ levels.post[i].count }} · {{ number(levels.post[i].percent) }} %</td></tr>
+                      }
+                    </tbody></table>
+                  </div>
+                  <div class="table-scroll" role="region" tabindex="0" aria-label="Matriz de transición">
+                    <table><thead><tr><th scope="col">O1 → O2</th>@for (level of levels.levels; track level) { <th scope="col">{{ label(level) }}</th> }</tr></thead>
+                    <tbody>@for (cells of levels.transition; track $index; let i=$index) {
+                      <tr><th scope="row">{{ label(levels.levels[i]) }}</th>@for (cell of cells; track $index) { <td>{{ cell }}</td> }</tr>
+                    }</tbody></table>
+                  </div>
+                </div>
+              </section>
+            } @else { <p class="feature-empty">Esta dimensión carece de baremos aprobados.</p> }
+          }
+        }
+        @case ('assumptions') {
+          @if (variable(); as v) {
+            <section class="page"><h2>Supuestos sobre las diferencias</h2>
+              <dl class="metrics"><div><dt>Shapiro–Wilk W</dt><dd>{{ number(v.assumptions.w) }}</dd></div>
+              <div><dt>Valor p</dt><dd>{{ p(v.assumptions.p) }}</dd></div><div><dt>n</dt><dd>{{ v.assumptions.n }}</dd></div>
+              <div><dt>Asimetría</dt><dd>{{ number(v.assumptions.skew) }}</dd></div><div><dt>Atípicos retenidos</dt><dd>{{ v.assumptions.outliers }}</dd></div></dl>
+              <p class="verdict">{{ v.assumptions.state === 'not_rejected' ? 'No se rechaza la normalidad de las diferencias.' : label(v.assumptions.state) }}</p>
+              @if (v.warnings.length) { <aside class="warning"><h3>Advertencias metodológicas</h3><ul>
+                @for (warning of v.warnings; track warning) { <li>{{ label(warning) }}</li> }
+              </ul></aside> }
+              <p>Shapiro–Wilk compara la distribución de las diferencias con la normal. Una muestra pequeña limita la capacidad de detectar desviaciones.</p>
+              <div class="charts">
+                <ae-analysis-chart mode="histogram" title="Histograma de diferencias" [subtitle]="v.pre.n + ' pares · Frecuencia'" axisLabel="Inicio de intervalo (puntos)" [bins]="v.plots.histogram"/>
+                <ae-analysis-chart mode="qq" title="Gráfico Q-Q" subtitle="Cuantiles observados (puntos) y referencia normal" axisLabel="Cuantiles normales teóricos" [points]="qq()"/>
+                <ae-analysis-chart mode="box" title="Diagrama de caja" subtitle="Mediana, cuartiles y regla de 1,5 RIC" axisLabel="Puntaje de las diferencias" [summary]="v.plots.box"/>
+              </div>
+            </section>
+          }
+        }
+        @case ('hypotheses') {
+          <section class="page"><h2>Matriz de contraste</h2>
+            <p>H0 plantea ausencia de cambio pareado. Los cuatro contrastes son bilaterales con α = 0,05. Holm es una sensibilidad complementaria.</p>
+            <div class="table-scroll" role="region" tabindex="0" aria-label="Matriz de hipótesis">
+              <table><thead><tr><th scope="col">Hipótesis y variable</th><th scope="col">Prueba</th><th scope="col">Estadístico</th><th scope="col">p bilateral</th><th scope="col">p Holm</th><th scope="col">Decisión provisional</th></tr></thead>
+                <tbody>@for (item of main(); track item.key) {
+                  <tr><th scope="row">{{ item.row.hypothesis }} · {{ item.row.label }}</th><td>{{ label(item.row.test.method) }}</td>
+                    <td>{{ number(item.row.test.statistic) }}</td><td>{{ p(item.row.test.p) }}</td><td>{{ p(item.row.p_holm) }}</td><td>{{ label(item.row.decision) }}</td></tr>
+                }</tbody></table>
+            </div>
+            <div class="detail-list">@for (item of main(); track item.key) {
+              @let test = item.row.test;
+              <details><summary>{{ item.row.hypothesis }} · {{ item.row.label }}</summary>
+                <p>{{ test.n }} pares.
+                  @if (test.method === 'paired_t') { gl {{ number(test.df) }} · Media D {{ number(test.mean_diff) }} · DE D {{ number(test.sd_diff) }} · EE {{ number(test.se) }}.
+                    @if (test.ci95; as ci) { IC 95 % [{{ number(ci[0]) }}, {{ number(ci[1]) }}]. }
+                  } @else { Método {{ label(test.p_method) }} · {{ test.n_nonzero }} sin diferencia cero · {{ test.zeros }} ceros · {{ test.ties }} observaciones empatadas.
+                    Rangos positivos {{ test.positive_count }} (suma {{ number(test.positive_ranks) }}), negativos {{ test.negative_count }} (suma {{ number(test.negative_ranks) }}). Z {{ number(test.z) }}. }
+                </p>
+              </details>
+            }</div>
+            @if (run.result.supplemental; as sup) {
+              <aside class="warning"><h3>Sensibilidad descriptiva por asistencia</h3><p>{{ sup.n }} pares bajo la excepción registrada.</p>
+                <ul>@for (key of keys(sup.variables); track key) { <li>{{ run.result.variables[key].label }} · {{ number(sup.variables[key].change.absolute) }} puntos de diferencia media.</li> }</ul>
+              </aside>
+            }
+            <p class="muted">La interpretación se limita a la comparación intrasujeto en este grupo y a la evidencia disponible. El diseño carece de grupo de control.</p>
+          </section>
+        }
+        @case ('effects') {
+          <section class="page"><h2>Magnitud del cambio</h2>
+            <p>Las referencias orientativas se aplican por separado a d<sub>z</sub> y r. Los indicadores son exploratorios.</p>
+            <div class="charts">
+              <ae-analysis-chart mode="effect" title="d de Cohen para pares" subtitle="d_z con signo · Hipótesis principales" [points]="effectPlot(run,'dz')" axisLabel="Contraste"/>
+              <ae-analysis-chart mode="effect" title="r de Rosenthal" subtitle="Magnitud con Z disponible · Hipótesis principales" [points]="effectPlot(run,'r')" axisLabel="Contraste"/>
+            </div>
+            <div class="table-scroll" role="region" tabindex="0" aria-label="Tamaños del efecto">
+              <table><thead><tr><th scope="col">Variable</th><th scope="col">Medida</th><th scope="col">Valor</th><th scope="col">Magnitud</th><th scope="col">N para r</th><th scope="col">Δ%</th></tr></thead>
+                <tbody>@for (item of all(); track item.key) {
+                  <tr><th scope="row">{{ item.row.label }}</th><td>{{ item.row.test.effect.name }}</td><td>{{ number(item.row.test.effect.value) }}</td>
+                  <td>{{ label(item.row.test.effect.magnitude) }}</td><td>{{ number(item.row.test.effect.denominator_n) }}</td><td>{{ number(item.row.change.percent) }}</td></tr>
+                }</tbody></table>
+            </div>
+          </section>
+        }
+        @case ('technology') {
+          <section class="page"><h2>Evaluación tecnológica</h2>
+            <dl class="metrics"><div><dt>TCRF local</dt><dd>{{ number(run.result.technical.tcrf_local) }} %</dd></div>
+              <div><dt>Casos aprobados</dt><dd>{{ run.result.technical.passed_local }}/18</dd></div>
+              <div><dt>SUS medio</dt><dd>{{ number(run.result.usage.mean) }}</dd></div><div><dt>SUS válido</dt><dd>{{ run.result.usage.n }}</dd></div></dl>
+            @if (run.result.technical.release) { <p>Evidencia {{ run.result.technical.release }}. Validación institucional pendiente.</p> }
+            @else { <p class="feature-empty">No hay evidencia técnica disponible en esta ejecución.</p> }
+            <details><summary>Casos técnicos CP-01 a CP-18</summary><div class="table-scroll"><table><thead><tr><th scope="col">Caso</th><th scope="col">Estado</th><th scope="col">Evidencia</th></tr></thead><tbody>
+              @for (item of run.result.technical.cases; track item.codigo) { <tr><th scope="row">{{ item.codigo }}</th><td>{{ label(item.estado) }}</td><td>{{ item.evidencia || '—' }}</td></tr> }
+            </tbody></table></div></details>
+            <h3>Latencia completa</h3>
+            <div class="table-scroll" role="region" tabindex="0" aria-label="Métricas de latencia">
+              <table><thead><tr><th scope="col">Modelo y carga</th><th scope="col">Intentos</th><th scope="col">Éxitos</th><th scope="col">Rechazos</th><th scope="col">Errores</th><th scope="col">Timeouts</th>
+                <th scope="col">Media ms</th><th scope="col">Mediana</th><th scope="col">DE</th><th scope="col">p95</th><th scope="col">Máx.</th><th scope="col">Disponib.</th></tr></thead>
+                <tbody>@for (row of run.result.technical.latencies; track row.thermal+row.load) {
+                  <tr><th scope="row">{{ label(row.thermal) }} · {{ label(row.load) }}</th><td>{{ row.requests }}</td><td>{{ row.successful }}</td>
+                    <td>{{ row.rejected }} ({{ number(row.rejection_rate*100) }} %)</td><td>{{ row.errors }}</td><td>{{ row.timeouts }}</td>
+                    <td>{{ number(row.valid_times.mean) }}</td><td>{{ number(row.valid_times.median) }}</td><td>{{ number(row.valid_times.sd) }}</td><td>{{ number(row.p95) }}</td><td>{{ number(row.valid_times.max) }}</td><td>{{ number(row.availability*100) }} %</td></tr>
+                } @empty { <tr><td colspan="12">Sin mediciones de latencia registradas.</td></tr> }</tbody></table>
+            </div>
+            <div class="charts">
+              <div>@if (run.result.technical.latencies.length) {
+                <label>Condición de latencia <select aria-label="Condición de latencia" [(ngModel)]="latencyIndex">
+                  @for (row of run.result.technical.latencies; track row.thermal+row.load; let i=$index) { <option [ngValue]="i">{{ label(row.thermal) }} · {{ label(row.load) }}</option> }
+                </select></label>
+                <ae-analysis-chart mode="histogram" title="Distribución de latencia" subtitle="Solicitudes válidas en la condición elegida" axisLabel="Inicio de intervalo (ms)" [bins]="run.result.technical.latencies[latencyIndex].histogram"/>
+              }</div>
+              <ae-analysis-chart mode="histogram" title="Distribución SUS" [subtitle]="run.result.usage.n + ' respuestas válidas · Frecuencia'" axisLabel="Puntuación de usabilidad (0–100)" [bins]="run.result.usage.histogram"/>
+            </div>
+            <p>SUS mediana {{ number(run.result.usage.median) }}, DE {{ number(run.result.usage.sd) }}, rango {{ number(run.result.usage.min) }}–{{ number(run.result.usage.max) }}.
+              @if(run.result.usage.ci95; as ci) { IC 95 % [{{ number(ci[0]) }}, {{ number(ci[1]) }}]. }
+              {{ run.result.usage.incomplete }} respuestas incompletas. Criterio previsto SUS &gt; 68.</p>
+          </section>
+        }
+        @case ('reports') {
+          <section class="page"><h2>Informes e historial</h2>
+            <p class="demo">Demostración · Datos sintéticos · No constituye evidencia científica</p>
+            <dl class="data-grid hash"><div><dt>Ejecución</dt><dd>{{ run.id }}</dd></div>
+              <div><dt>SHA-256 del conjunto</dt><dd>{{ run.dataset_sha256 }}</dd></div><div><dt>SHA-256 del motor</dt><dd>{{ run.engine_sha256 }}</dd></div>
+              <div><dt>Motor</dt><dd>{{ run.engine_version }}</dd></div><div><dt>Revisión</dt><dd>{{ label(run.review_state) }}</dd></div></dl>
+            <h3>Versiones de instrumentos</h3><ul class="hash">@for (kind of keys(run.versions); track kind) {
+              <li>{{ kind }} · v{{ run.versions[kind].number }} · {{ run.versions[kind].sha256 }}</li>
+            }</ul>
+            <div class="section-pair forms">
+              <form (ngSubmit)="download()"><h3>Descargar artefacto</h3>
+                <label>Formato <select name="format" [(ngModel)]="downloadKind"><option value="pdf">Informe PDF</option><option value="zip">Paquete reproducible ZIP</option><option value="json">Resultados JSON</option></select></label>
+                <label>Finalidad de descarga <input name="purpose" [(ngModel)]="purpose" placeholder="REVISION-DEMO" required maxlength="160"></label>
+                <button type="submit" class="button button--primary" [disabled]="busy() || !study()?.can_export || purpose.length < 3">Descargar</button>
+                @if (!study()?.can_export) { <p>Solicita permiso de exportación para esta cohorte.</p> }
+              </form>
+              <form (ngSubmit)="saveReview()"><h3>Registrar revisión</h3>
+                <label>Estado de revisión <select name="review" [(ngModel)]="reviewState"><option value="reviewed">Revisado</option><option value="changes_requested">Cambios solicitados</option></select></label>
+                <label>Referencia de revisión <input name="reference" [(ngModel)]="reference" placeholder="ACTA-DEMO" required maxlength="160"></label>
+                <button type="submit" class="button button--quiet" [disabled]="busy() || reference.length<3">Registrar revisión</button>
+              </form>
+            </div>
+            @if (run.reviews.length) { <ul>@for (item of run.reviews; track $index) {
+              <li>{{ label(item.status) }} · {{ item.reviewed_at | date:'dd/MM/yy HH:mm':'-0500':'es-PE' }} · {{ item.reference }}</li>
+            }</ul> }
+            <h3>Ejecuciones anteriores</h3>
+            <ul class="history">@for (item of runs(); track item.id) {
+              <li><button type="button" class="link-button" [disabled]="busy()" [attr.aria-pressed]="item.id===run.id" (click)="chooseRun(item.id)">
+                {{ item.created_at | date:'dd/MM/yy HH:mm:ss':'-0500':'es-PE' }} · {{ item.dataset_sha256.slice(0,12) }}
+              </button><span>{{ label(item.review_state) }}</span></li>
+            }</ul>
+          </section>
+        }
+      }
+    } @else { <p class="feature-empty">Selecciona una ejecución o crea una en Preparación para consultar resultados.</p> }
+  }
+</section>

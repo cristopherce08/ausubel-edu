@@ -1,0 +1,85 @@
+<section class="feature completion">
+  <header class="completion-head">
+    <div><p class="feature-kicker">Cuaderno de estudio</p><h1>Mi trayectoria</h1><p>Revisa tus sesiones y decide qué quieres trabajar después.</p></div>
+    <a class="button button--quiet" routerLink="/espacio/student/planificador">Abrir planificador</a>
+  </header>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  @if (data()?.previous; as prior) {
+    <section class="carry-note">
+      <div><p class="feature-kicker">Desde tu última reflexión</p><h2>{{ prior.observed.plan.title }}</h2><p>{{ prior.answers.learned }}</p>
+        <dl class="answered">
+          <div><dt>Dificultad</dt><dd>{{ prior.answers.difficulty }}</dd></div>
+          <div><dt>Qué conservar</dt><dd>{{ prior.answers.helpful }}</dd></div>
+          <div><dt>Qué ajustar</dt><dd>{{ prior.answers.change }}</dd></div>
+          <div><dt>Qué practicar</dt><dd>{{ prior.answers.practice }}</dd></div>
+        </dl>
+      </div>
+      <div><h3>Próximo objetivo</h3><p>{{ prior.answers.next_goal }}</p>
+        @if (prior.observed.plan.subgoals.length) {
+          <ul class="plain-list">@for (step of prior.observed.plan.subgoals; track step.id) {
+            @if (!step.done) { <li>{{ step.title }} <span class="muted">Pendiente</span></li> }
+          }</ul>
+        }
+        <button class="button" type="button" (click)="start(prior)">Preparar una nueva meta</button>
+      </div>
+    </section>
+  }
+  @if (created(); as goal) {
+    <p role="status">Meta creada: {{ goal.title }}. <a routerLink="/espacio/student/estudio" [queryParams]="{ meta: goal.id }">Preparar la sesión</a></p>
+  }
+  @if (draft; as next) {
+    <form class="carry-note next-goal" (ngSubmit)="submit()">
+      <h2>Nueva meta pendiente</h2>
+      <label>Meta <input id="next-goal-title" name="title" maxlength="120" required [(ngModel)]="next.title"></label>
+      <label>Fecha y hora <input type="datetime-local" name="date" required [(ngModel)]="date"></label>
+      <label>Descripción <textarea name="description" required [(ngModel)]="next.description"></textarea></label>
+      <label>Estrategia <textarea name="strategy" required [(ngModel)]="next.strategy"></textarea></label>
+      <label>Recursos <input name="resources" required [(ngModel)]="next.resources"></label>
+      <label>Cómo comprobaré la meta <input name="criterion" required [(ngModel)]="next.criterion"></label>
+      <label>Duración prevista en minutos <input name="duration" type="number" min="5" max="240" required [(ngModel)]="next.duration_minutes"></label>
+      <div class="reflection-form">
+        @for (step of next.subgoals; track $index) {
+          <label>Submeta {{ $index + 1 }} <input [name]="'step' + $index" maxlength="160" required [(ngModel)]="step.title"></label>
+          @if (next.subgoals.length > 1) { <button class="link-button" type="button" (click)="next.subgoals.splice($index, 1)">Quitar submeta {{ $index + 1 }}</button> }
+        }
+        <button class="link-button" type="button" [disabled]="next.subgoals.length >= 20" (click)="next.subgoals.push({title:'', done:false})">Añadir submeta</button>
+      </div>
+      <label class="inline-check"><input type="checkbox" name="confirmed" required [(ngModel)]="confirmed"> Confirmo que quiero crear esta meta</label>
+      <div class="completion-actions"><button class="button button--primary" type="submit" [disabled]="!confirmed || busy()">Crear meta</button><button class="button button--quiet" type="button" (click)="draft = null">Cancelar</button></div>
+    </form>
+  }
+  <section aria-labelledby="history-title">
+    <h2 id="history-title">Historial de sesiones</h2>
+    <form class="filters" (ngSubmit)="load()">
+      <label>Asignatura <select name="course" [(ngModel)]="offering" (ngModelChange)="unit = ''"><option value="">Todas</option>@for (course of courses(); track course.offering_id) { <option [value]="course.offering_id">{{ course.subject }} · {{ course.section }}</option> }</select></label>
+      <label>Unidad <select name="unit" [(ngModel)]="unit"><option value="">Todas</option>@for (item of units(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }</select></label>
+      <label>Periodo <select name="period" [(ngModel)]="period"><option value="">Todos</option>@for (item of data()?.periods ?? []; track item.id) { <option [value]="item.id">{{ item.name }}</option> }</select></label>
+      <label>Estado <select name="phase" [(ngModel)]="phase"><option value="">Todos</option>@for (key of phaseKeys; track key) { <option [value]="key">{{ phases[key] }}</option> }</select></label>
+      <button class="button button--quiet" type="submit" [disabled]="busy()">Aplicar filtros</button>
+    </form>
+    @if (busy()) { <p role="status">Consultando sesiones…</p> }
+    <ol class="learning-timeline">
+      @for (item of data()?.sessions ?? []; track item.session_id) {
+        <li>
+          <p class="feature-kicker">{{ item.observed.session.scheduled_at | date:'d MMM y':'-0500':'es-PE' }} · {{ phases[item.phase] }}</p>
+          <h3>{{ item.observed.plan.title }}</h3>
+          <p>{{ item.observed.plan.subject }} · {{ duration(item.observed.session.times.active_ms) }} de interacción registrada · {{ item.observed.counts['hints_given'] }} pistas</p>
+          <p>{{ item.observed.plan.strategy }}</p>
+          @if (item.observed.materials.length) {
+            <p>Material consultado</p>
+            <ul class="plain-list">@for (source of item.observed.materials; track source.id) { <li>{{ source.title }} · v{{ source.version }}</li> }</ul>
+          }
+          @if (item.phase === 'completed') {
+            <p>{{ item.answers.next_goal }}</p>
+            <a routerLink="/espacio/student/reflexion" [queryParams]="{sesion: item.session_id}">Ver reflexión y resumen de sesión</a>
+          } @else {
+            <a routerLink="/espacio/student/estudio" [queryParams]="{sesion: item.session_id}">Abrir sesión</a>
+          }
+        </li>
+      } @empty {
+        @if (!busy()) { <li class="muted">No hay sesiones que coincidan con los filtros.</li> }
+      }
+    </ol>
+    <div class="completion-actions"><button class="button button--quiet" type="button" [disabled]="busy() || page <= 1" (click)="load(page-1)">Anterior</button><span>Página {{ page }}</span><button class="button button--quiet" type="button" [disabled]="busy() || (data()?.total ?? 0) <= page*12" (click)="load(page+1)">Siguiente</button></div>
+  </section>
+</section>

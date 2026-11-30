@@ -1,0 +1,18 @@
+:host { display:block; min-width:0; }
+figure { margin:0; padding:.9rem 0; border-top:1px solid var(--line); }
+figcaption { display:grid; gap:.25rem; margin-bottom:.4rem; }
+figcaption span, .empty { color:var(--muted); font-size:.86rem; }
+svg { display:block; width:100%; height:auto; min-height:8rem; overflow:visible; }
+text { font:10px var(--font-body); fill:var(--text); }
+.axis,.whisker { stroke:var(--primary); stroke-width:1.2; }
+.grid { stroke:var(--line); stroke-width:.8; }
+.reference { stroke:var(--muted); stroke-dasharray:5 3; }
+.bar,.dot { fill:var(--primary); }
+.bar:hover { fill:var(--muted); }
+.bar-alt { fill:var(--accent); stroke:var(--primary); }
+.box { fill:var(--mist); stroke:var(--primary); }
+.trajectory { stroke:var(--primary); opacity:.48; stroke-width:1.6; }
+.highlight line { stroke-width:3.5; opacity:1; }
+.faded { opacity:.14; }
+.caption { fill:var(--muted); }
+.pair-select { padding-top:.65rem; }

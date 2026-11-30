@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.local/
+.DS_Store
+__pycache__/
+.pytest_cache/
+.venv/
+*.py[cod]
+frontend/.angular/
+frontend/node_modules/
+frontend/dist/

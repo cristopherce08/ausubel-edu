@@ -1,0 +1,63 @@
+<section class="feature research questionnaire">
+  <header class="research-heading">
+    <div><h1>Cuestionarios</h1><p>Consulta tus asignaciones y guarda tu avance para continuar después.</p></div>
+  </header>
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  <p class="notice" role="status">{{ busy() ? 'Consultando cuestionario…' : status() }}</p>
+  @if (selected(); as q) {
+    <button type="button" class="link-button" (click)="selected.set(null)">Volver a mis cuestionarios</button>
+    <article class="question-sheet">
+      <header><p class="demo-label">Instrumento de demostración sin validación</p>
+        <h2>{{ kinds[q.kind] }}</h2><p>{{ q.instructions }}</p><p>{{ q.version_instructions }}</p>
+      </header>
+      @if (q.submitted_at) {
+        <p class="feature-empty">El cuestionario ya fue presentado. Se guardaron tus {{ q.answered }} respuestas.</p>
+      } @else if (q.state !== 'open') {
+        <p class="feature-empty">La aplicación cerró. Quedaron registradas {{ q.answered }} de {{ q.items.length }} respuestas.</p>
+      } @else {
+        <p class="question-progress" aria-live="polite"><strong>{{ complete() }} de {{ q.items.length }} respondidas</strong>
+          <progress [value]="complete()" [max]="q.items.length" aria-label="Reactivos respondidos"></progress>
+        </p>
+        <h3 id="question-series" tabindex="-1">Preguntas {{ page*6+1 }} a {{ q.items.slice(0, (page+1)*6).length }}</h3>
+        <form (ngSubmit)="save(false)">
+          <div class="questions">
+            @for (item of q.items.slice(page*6, (page+1)*6); track item.id) {
+              <fieldset>
+                <legend><span>{{ item.number }}.</span> {{ item.text }}</legend>
+                <div class="options">@for (choice of labels(q); track choice.value) {
+                  <label><input type="radio" [name]="item.id" [value]="choice.value"
+                    [checked]="responses()[item.id] === choice.value" (change)="choose(item.id, choice.value)" [disabled]="busy()">{{ choice.label }}</label>
+                }</div>
+              </fieldset>
+            }
+          </div>
+          <div class="research-actions">
+            <button type="button" class="button button--quiet" (click)="turnPage(page-1)" [disabled]="page === 0">Anterior</button>
+            <button type="button" class="button button--quiet" (click)="turnPage(page+1)" [disabled]="(page+1)*6 >= q.items.length">Siguiente</button>
+            <button type="submit" class="button button--quiet" [disabled]="busy()">Guardar avance</button>
+          </div>
+          <details class="pending-items">
+            <summary>Revisar los reactivos pendientes</summary>
+            <div class="research-actions">
+              @for (item of q.items; track item.id) {
+                @if (!responses()[item.id]) { <button class="link-button" type="button" (click)="turnPage((item.number-1 - (item.number-1)%6)/6)">Pregunta {{ item.number }}</button> }
+              } @empty { <p>El cuestionario no contiene reactivos.</p> }
+              @if (complete() === q.items.length) { <p>Completaste todas las preguntas.</p> }
+            </div>
+          </details>
+          <label class="check-field"><input type="checkbox" name="confirm" [(ngModel)]="confirm" [disabled]="complete() !== q.items.length">
+            Confirmo el envío de mis respuestas
+          </label>
+          <button type="button" class="button button--primary" (click)="save(true)" [disabled]="busy() || !confirm || complete() !== q.items.length">Enviar cuestionario</button>
+        </form>
+      }
+    </article>
+  } @else {
+    <ul class="research-list">
+      @for (item of items(); track item.id) {
+        <li><div><h2>{{ kinds[item.kind] }}</h2><p>{{ item.title }}</p><small>{{ item.submitted_at ? 'Presentado' : item.state === 'closed' ? 'Cerrado' : 'Disponible' }} · {{ item.answered }} respuestas guardadas</small></div>
+          <button class="button button--quiet" type="button" (click)="open(item.id)" [disabled]="busy()">Consultar {{ kinds[item.kind] }}</button></li>
+      } @empty { @if (!busy()) { <li class="feature-empty">Tus cuestionarios aparecerán aquí cuando estén disponibles.</li> } }
+    </ul>
+  }
+</section>

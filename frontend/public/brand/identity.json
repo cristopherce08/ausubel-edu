@@ -1,0 +1,11 @@
+{
+  "name": "Ausubel Edu",
+  "institution": "I. E. P. David Paul Ausubel",
+  "locality": "Piura, Perú",
+  "logo": "/brand/mark.svg",
+  "studyGraphic": "/brand/study-cycle.svg",
+  "primary": "#153d35",
+  "secondary": "#e3ed9d",
+  "displayFont": "Newsreader Variable",
+  "bodyFont": "Figtree Variable"
+}
