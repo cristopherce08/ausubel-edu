@@ -43,7 +43,11 @@ def git_tracked_files() -> list[Path]:
 
 
 def forbidden_secret_tokens() -> list[str]:
-    tokens: list[str] = ["BEGIN PRIVATE KEY", "BEGIN RSA PRIVATE KEY", "BEGIN EC PRIVATE KEY"]
+    tokens: list[str] = [
+        "-----BEGIN " + "PRIVATE KEY-----",
+        "-----BEGIN " + "RSA PRIVATE KEY-----",
+        "-----BEGIN " + "EC PRIVATE KEY-----",
+    ]
     for fname in (".local/demo-credentials.json", ".local/institutional-credentials.json"):
         p = ROOT / fname
         if p.is_file():
