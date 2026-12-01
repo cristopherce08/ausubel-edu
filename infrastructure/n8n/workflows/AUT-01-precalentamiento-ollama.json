@@ -1,0 +1,141 @@
+{
+  "id": "ausubel-aut-01",
+  "name": "AUT-01: Precalentamiento programado de Ollama",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "tags": [],
+  "nodes": [
+    {
+      "id": "aut01-schedule",
+      "name": "Programación previa a sesión",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aut01-manual",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 420],
+      "parameters": {}
+    },
+    {
+      "id": "aut01-http",
+      "name": "Precalentar Ollama vía FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 320],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/aut-01/preheat",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ trigger_source: ($execution && $execution.mode === 'trigger') ? 'n8n_schedule' : 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut01') }) }}",
+        "options": {
+          "timeout": 35000
+        }
+      }
+    },
+    {
+      "id": "aut01-ok",
+      "name": "Precalentamiento auditado",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [780, 220],
+      "parameters": {}
+    },
+    {
+      "id": "aut01-err",
+      "name": "Registrar incidencia AUT-01",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 440],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/incident",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ workflow_code: 'AUT-01', incident: String($json.message || $json.error || 'Error HTTP al precalentar Ollama desde n8n'), trigger_source: 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut01-err') }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Programación previa a sesión": {
+      "main": [
+        [
+          {
+            "node": "Precalentar Ollama vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Precalentar Ollama vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Precalentar Ollama vía FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Precalentamiento auditado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar incidencia AUT-01",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -12,6 +12,7 @@ from app.study import completion_models  # noqa: F401
 from app.tutor import models as tutor_models  # noqa: F401
 from app.research import models as research_models  # noqa: F401
 from app.research.analysis import models as analysis_models  # noqa: F401
+from app.platform import automations as automation_models  # noqa: F401
 from app.config import get_settings
 from app.db import Base, engine
 

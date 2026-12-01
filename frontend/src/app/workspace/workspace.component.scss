@@ -162,3 +162,137 @@
   .workspace-study { grid-template-columns: 13.4rem minmax(0, 1fr); }
   .workspace-study .workspace-main { padding: clamp(1.5rem, 3.4vw, 3.5rem); }
 }
+
+.automations { margin-block: var(--space-6); }
+.section-subtitle { color: var(--muted); font-size: .92rem; margin: .25rem 0 0; }
+.automation-notice, .automation-callout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .55rem;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  background: var(--mist);
+  border-inline-start: 3px solid var(--primary);
+  font-size: .9rem;
+}
+.automation-callout-meta { color: var(--muted); font-size: .85rem; }
+.automation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18.5rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+.automation-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  h3 { margin: 0; font-size: 1.05rem; }
+}
+.automation-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.automation-code {
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--primary);
+  background: var(--mist);
+  padding: .2rem .55rem;
+  border-radius: var(--control-radius);
+}
+.automation-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: .78rem;
+  font-weight: 700;
+  padding: .18rem .55rem;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--mist);
+  color: var(--text);
+}
+.automation-badge--ok { color: var(--success); border-color: color-mix(in srgb, var(--success), white 65%); background: #ebf4ee; }
+.automation-badge--warn { color: #7a4b00; border-color: #d7be8e; background: #fcf4e3; }
+.automation-badge--err { color: var(--danger); border-color: color-mix(in srgb, var(--danger), white 65%); background: #faeae8; }
+.automation-desc { margin: 0; color: var(--muted); font-size: .88rem; }
+.automation-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: .84rem;
+  dt { color: var(--muted); font-size: .76rem; }
+  dd { margin: .1rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+}
+.automation-incident {
+  display: flex;
+  align-items: flex-start;
+  gap: .4rem;
+  margin: 0;
+  padding: .45rem .65rem;
+  border-radius: var(--control-radius);
+  background: #fcf4e3;
+  color: #7a4b00;
+  font-size: .82rem;
+}
+.automation-card-actions {
+  margin-top: auto;
+  button { width: 100%; min-height: 2.75rem; font-size: .86rem; }
+}
+.automation-subblock {
+  margin-top: var(--space-5);
+  h3 { margin: 0 0 var(--space-3); font-size: 1.05rem; }
+}
+.incident-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--line);
+  li {
+    display: grid;
+    grid-template-columns: 4.5rem 9.5rem minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--line);
+    font-size: .86rem;
+    align-items: center;
+  }
+}
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.automation-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85rem;
+  th, td {
+    padding: .6rem .75rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+  thead th {
+    background: var(--mist);
+    color: var(--primary);
+    font-weight: 700;
+    font-size: .78rem;
+  }
+  .num-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+@media (max-width: 710px) {
+  .automation-meta { grid-template-columns: minmax(0, 1fr); }
+  .incident-list li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+}

@@ -1,0 +1,46 @@
+name: Verificación Local Ollama + Apple Silicon (Self-Hosted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Subconjunto de pruebas locales con Ollama/Docker/n8n"
+        required: true
+        default: smoke-and-automation
+        type: choice
+        options:
+          - smoke-and-automation
+          - full-regression
+
+permissions:
+  contents: read
+
+# Este workflow NO se ejecuta en runners cloud hospedados por GitHub porque requiere:
+# 1) Ollama nativo en http://127.0.0.1:11434 con qwen3:4b y bge-m3:latest en Apple Silicon.
+# 2) Claves locales en ~/.local/share/ausubel-edu/keys/ fuera del repositorio.
+# 3) Perfiles Docker Compose locales (demo, automation) sin exponer servicios ni datos en la nube.
+jobs:
+  apple-silicon-ollama-e2e:
+    name: Pruebas integrales locales (Ollama + n8n + Playwright)
+    runs-on: [self-hosted, macOS, ARM64, ausubel-ollama]
+    steps:
+      - name: Verificar entorno local y modelos Ollama
+        run: |
+          python3 scripts/preflight.py --strict
+          curl -sf http://127.0.0.1:11434/api/tags | grep -q "qwen3:4b"
+          curl -sf http://127.0.0.1:11434/api/tags | grep -q "bge-m3"
+
+      - name: Iniciar perfil demo + automation y sincronizar n8n
+        run: |
+          make start-automation
+          uv run --no-project --python 3.12 --with httpx python scripts/n8n-bootstrap.py --execute-smoke
+
+      - name: Ejecutar pruebas de automatización y regresión seleccionada
+        run: |
+          uv run --no-project --python 3.12 --with-requirements tests/requirements.txt pytest -q --tb=short tests/test_phase8_automations.py
+          if [ "${{ inputs.suite }}" = "full-regression" ]; then
+            make test-full
+          else
+            make test-smoke
+            make test-security
+          fi

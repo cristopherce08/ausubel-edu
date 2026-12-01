@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     tutor_queue_max: int = Field(default=6, ge=1, le=20)
     tutor_queue_timeout_seconds: float = Field(default=20, ge=1, le=45)
     tutor_retention_days: int = Field(default=14, ge=1, le=90)
+    automation_token: SecretStr | None = None
+
+    @field_validator("automation_token", mode="before")
+    @classmethod
+    def blank_token_is_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("ollama_chat_model", "ollama_embed_model")
     @classmethod

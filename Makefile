@@ -1,4 +1,4 @@
-.PHONY: check configure-demo configure-institutional start-demo start-institutional stop-demo stop-institutional status preheat-demo preheat-institutional scenarios-demo sustentacion test-smoke test-security test-full backup-demo backup-institutional verify-demo verify-institutional retention-preview-demo retention-preview-institutional protect-demo-preview protect-institutional-preview keys-status release-rc
+.PHONY: check configure-demo configure-institutional start-demo start-institutional start-automation stop-demo stop-institutional stop-automation status preheat-demo preheat-institutional scenarios-demo sustentacion test-smoke test-security test-full backup-demo backup-institutional verify-demo verify-institutional automation-backup-sync retention-preview-demo retention-preview-institutional protect-demo-preview protect-institutional-preview keys-status release-rc
 
 UV_TEST := uv run --no-project --python 3.12 --with-requirements tests/requirements.txt pytest -q --tb=short
 UV_UNIT := uv run --no-project --python 3.12 --with-requirements backend/requirements.txt --with pytest pytest -q --tb=short
@@ -26,8 +26,15 @@ start-institutional: configure-institutional
 	docker compose --env-file .local/institutional.env --profile institutional up -d --build --wait
 	python3 scripts/preflight.py --strict
 
+start-automation: configure-demo
+	docker compose --profile demo --profile automation up -d --build --wait
+	python3 scripts/n8n-bootstrap.py
+
 stop-demo:
 	docker compose --profile demo down
+
+stop-automation:
+	docker compose --profile demo --profile automation down
 
 stop-institutional:
 	docker compose --env-file .local/institutional.env --profile institutional down
@@ -71,6 +78,9 @@ verify-demo:
 
 verify-institutional:
 	$(UV_CRYPTO) scripts/protected-backup.py institutional verify
+
+automation-backup-sync:
+	uv run --no-project --python 3.12 --with-requirements tests/requirements.txt python scripts/automation-backup-sync.py
 
 retention-preview-demo:
 	python3 scripts/retention.py --profile demo

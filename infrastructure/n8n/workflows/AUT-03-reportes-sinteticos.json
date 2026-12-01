@@ -1,0 +1,141 @@
+{
+  "id": "ausubel-aut-03",
+  "name": "AUT-03: Reportes sintéticos autorizados",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "tags": [],
+  "nodes": [
+    {
+      "id": "aut03-schedule",
+      "name": "Cierre semanal sintético",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aut03-manual",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 420],
+      "parameters": {}
+    },
+    {
+      "id": "aut03-http",
+      "name": "Generar digest sintético vía FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 320],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/aut-03/synthetic-report",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ trigger_source: ($execution && $execution.mode === 'trigger') ? 'n8n_schedule' : 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut03') }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "aut03-ok",
+      "name": "Reporte sintético verificado",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [780, 220],
+      "parameters": {}
+    },
+    {
+      "id": "aut03-err",
+      "name": "Registrar incidencia AUT-03",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 440],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/incident",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ workflow_code: 'AUT-03', incident: String($json.message || $json.error || 'Error generando reporte sintético desde n8n'), trigger_source: 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut03-err') }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cierre semanal sintético": {
+      "main": [
+        [
+          {
+            "node": "Generar digest sintético vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Generar digest sintético vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar digest sintético vía FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Reporte sintético verificado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar incidencia AUT-03",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

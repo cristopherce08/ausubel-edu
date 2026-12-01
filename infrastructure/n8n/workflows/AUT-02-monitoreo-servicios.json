@@ -1,0 +1,141 @@
+{
+  "id": "ausubel-aut-02",
+  "name": "AUT-02: Monitoreo de disponibilidad de servicios",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "tags": [],
+  "nodes": [
+    {
+      "id": "aut02-schedule",
+      "name": "Sondeo cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aut02-manual",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 420],
+      "parameters": {}
+    },
+    {
+      "id": "aut02-http",
+      "name": "Consultar salud vía FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 320],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/aut-02/health-check",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ trigger_source: ($execution && $execution.mode === 'trigger') ? 'n8n_schedule' : 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut02') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "aut02-ok",
+      "name": "Estado consolidado",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [780, 220],
+      "parameters": {}
+    },
+    {
+      "id": "aut02-err",
+      "name": "Registrar incidencia AUT-02",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 440],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/incident",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ workflow_code: 'AUT-02', incident: String($json.message || $json.error || 'Error HTTP durante monitoreo de salud desde n8n'), trigger_source: 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut02-err') }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Sondeo cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Consultar salud vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Consultar salud vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar salud vía FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Estado consolidado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar incidencia AUT-02",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

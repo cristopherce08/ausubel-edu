@@ -83,6 +83,7 @@ services:
       TUTOR_THINK: ${TUTOR_THINK:-false}
       TUTOR_CONCURRENCY: ${TUTOR_CONCURRENCY:-2}
       TUTOR_RETENTION_DAYS: ${TUTOR_RETENTION_DAYS:-14}
+      AUTOMATION_TOKEN: ${AUTOMATION_TOKEN:-}
     volumes:
       - curriculum_data:/app/storage
       - type: bind
@@ -138,6 +139,45 @@ services:
       - ${TLS_DIR:-./.local/tls}:/etc/nginx/tls:ro
     command: [sh, -ec, 'cp /etc/nginx/ausubel/institutional.conf /etc/nginx/conf.d/site.conf; exec nginx -g "daemon off;"']
 
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.94.1
+    profiles: [automation]
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [web]
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      N8N_HOST: 127.0.0.1
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://127.0.0.1:${N8N_PORT:-5678}/
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PUBLIC_API_DISABLED: "false"
+      N8N_SECURE_COOKIE: "false"
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      DB_SQLITE_POOL_SIZE: "4"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./infrastructure/n8n/workflows:/opt/ausubel-workflows:ro
+    restart: unless-stopped
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:5678/healthz']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 networks:
   web:
   data:
@@ -147,3 +187,4 @@ volumes:
   postgres_data:
   qdrant_data:
   curriculum_data:
+  n8n_data:

@@ -37,6 +37,56 @@ export interface TutorRuntimeStatus {
   queue: TutorQueueStatus;
   elapsed_ms?: number;
 }
+export type AutomationStatus = 'running' | 'success' | 'warning' | 'error' | 'blocked';
+export interface AutomationRunRecord {
+  id: string;
+  workflow_code: string;
+  profile: string;
+  trigger_source: string;
+  status: AutomationStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  incident: string | null;
+  summary: Record<string, unknown> | null;
+  next_run_at: string | null;
+  external_execution_id: string | null;
+}
+export interface AutomationWorkflowView {
+  code: string;
+  name: string;
+  description: string;
+  endpoint_path: string;
+  schedule_cron: string | null;
+  schedule_label: string;
+  enabled: boolean;
+  next_run_at: string | null;
+  last_run: AutomationRunRecord | null;
+  recent_incidents_count: number;
+}
+export interface PendingMaterialNotification {
+  pending_count: number;
+  technical_error_count: number;
+  headline: string;
+  items: {
+    material_id: string;
+    version_id: string;
+    title: string;
+    provenance: string;
+    version: number;
+    technical: string;
+    uploaded_at: string;
+  }[];
+}
+export interface AutomationOverview {
+  profile: string;
+  automation_enabled: boolean;
+  notice: string | null;
+  workflows: AutomationWorkflowView[];
+  history: AutomationRunRecord[];
+  incidents: AutomationRunRecord[];
+  pending_notifications: PendingMaterialNotification | null;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
@@ -85,6 +135,18 @@ export class SessionService {
   preheatModels(): Promise<TutorRuntimeStatus> {
     return firstValueFrom(
       this.http.post<TutorRuntimeStatus>('/api/health/preheat', null).pipe(timeout(25000)),
+    );
+  }
+
+  getAutomations(): Promise<AutomationOverview> {
+    return firstValueFrom(
+      this.http.get<AutomationOverview>('/api/admin/automations').pipe(timeout(9000)),
+    );
+  }
+
+  triggerAutomation(code: string): Promise<AutomationRunRecord> {
+    return firstValueFrom(
+      this.http.post<AutomationRunRecord>(`/api/admin/automations/${encodeURIComponent(code)}/trigger`, null).pipe(timeout(40000)),
     );
   }
 }

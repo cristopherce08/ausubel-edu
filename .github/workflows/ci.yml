@@ -1,0 +1,244 @@
+name: Ausubel Edu CI (Sin LLM externo)
+
+on:
+  push:
+    branches: [main, "feature/*"]
+  pull_request:
+    branches: [main, "feature/*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ausubel-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-security:
+    name: Análisis estático, compilación Python e higiene de secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compilación de bytecode Python y verificación sintáctica
+        run: |
+          python3 -m compileall -q backend/app backend/alembic scripts tests
+
+      - name: Análisis estático con Ruff (errores sintácticos en todo el código y reglas estrictas en Fase 8)
+        run: |
+          pip install --no-cache-dir ruff
+          ruff check --select E9 backend/app scripts tests
+          ruff check --select E9,F,B backend/app/platform/automations.py backend/app/platform/automation_routes.py scripts/n8n-bootstrap.py scripts/automation-backup-sync.py scripts/configure.py scripts/build-release.py tests/test_phase8_automations_unit.py tests/test_phase8_ci_integration.py tests/test_phase8_automations.py
+
+      - name: Validación de dependencias Python y auditoría de secretos rastreados
+        run: |
+          pip install --no-cache-dir -r backend/requirements.txt
+          pip check
+          python3 scripts/build-release.py --check-only
+
+      - name: Validación estructural de workflows n8n (sin secretos incrustados)
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          paths = sorted(Path("infrastructure/n8n/workflows").glob("AUT-*.json"))
+          assert len(paths) == 5, f"Se esperaban 5 workflows, hallados: {len(paths)}"
+          for p in paths:
+              data = json.loads(p.read_text(encoding="utf-8"))
+              raw = p.read_text(encoding="utf-8")
+              assert "nodes" in data and "connections" in data, p.name
+              assert "Bearer " not in raw and "postgresql://" not in raw, f"Posible secreto en {p.name}"
+              print("Validated workflow:", p.name, "nodes=", len(data["nodes"]))
+          PY
+
+  frontend-angular:
+    name: Validación, auditoría y compilación Angular
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias exactas (npm ci)
+        run: npm ci --no-audit --no-fund
+
+      - name: Auditoría de dependencias de producción (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Verificación estricta de tipos TypeScript
+        run: npx tsc --noEmit
+
+      - name: Compilación de producción Angular 21
+        run: npm run build
+
+      - name: Subir artefacto dist/ de frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/ausubel-edu
+          retention-days: 14
+
+  backend-unit-tests:
+    name: Pruebas unitarias backend (sin Ollama)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias de backend y pytest
+        run: |
+          pip install --no-cache-dir -r backend/requirements.txt -r tests/requirements.txt
+
+      - name: Ejecutar suite unitaria determinista
+        env:
+          POSTGRES_PASSWORD: ci-unit-only-password-24chars
+        run: |
+          pytest -q --tb=short \
+            tests/test_tutor_queue.py \
+            tests/test_phase7_crypto_unit.py \
+            tests/test_phase7_retention_unit.py \
+            tests/test_research_scoring.py \
+            tests/test_statistical_engine.py \
+            tests/test_phase8_automations_unit.py
+
+  migrations-and-integration:
+    name: Migraciones Alembic e integración sin LLM (PostgreSQL + Qdrant)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: ausubel
+          POSTGRES_USER: ausubel
+          POSTGRES_PASSWORD: ci-postgres-password-24chars
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ausubel -d ausubel"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      qdrant:
+        image: qdrant/qdrant:v1.15.5
+        ports:
+          - 6333:6333
+        options: >-
+          --health-cmd="bash -ec 'exec 3<>/dev/tcp/127.0.0.1/6333'"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_DB: ausubel
+      POSTGRES_USER: ausubel
+      POSTGRES_PASSWORD: ci-postgres-password-24chars
+      APP_ORIGIN: http://localhost:4280
+      APP_PROFILE: demo
+      SESSION_COOKIE_SECURE: "false"
+      QDRANT_URL: http://127.0.0.1:6333
+      OLLAMA_URL: http://127.0.0.1:11434
+      AUTOMATION_TOKEN: ci-ephemeral-automation-token-not-real-secret-32c
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias backend y tests
+        run: |
+          pip install --no-cache-dir -r backend/requirements.txt -r tests/requirements.txt
+
+      - name: Aplicar migraciones Alembic y verificar consistencia de esquema
+        working-directory: backend
+        run: |
+          mkdir -p /tmp/ausubel-ci-keys /tmp/ausubel-ci-storage
+          python3 - <<'PY'
+          import json, secrets
+          from base64 import b64encode
+          from pathlib import Path
+          key = b64encode(secrets.token_bytes(32)).decode()
+          Path("/tmp/ausubel-ci-keys/fields.key").write_text(json.dumps({"current": "k1", "keys": {"k1": key}}))
+          PY
+          export STUDY_FIELD_KEY=/tmp/ausubel-ci-keys/fields.key
+          export DOCUMENT_ROOT=/tmp/ausubel-ci-storage
+          alembic upgrade head
+          alembic check
+
+      - name: Integración de API FastAPI con PostgreSQL y Qdrant (sin Ollama)
+        run: |
+          export STUDY_FIELD_KEY=/tmp/ausubel-ci-keys/fields.key
+          export DOCUMENT_ROOT=/tmp/ausubel-ci-storage
+          pytest -q --tb=short tests/test_phase8_ci_integration.py
+
+  docker-builds:
+    name: Construcción Docker y validación de Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar sintaxis Compose (perfiles demo, institutional y automation)
+        env:
+          POSTGRES_DB: ausubel
+          POSTGRES_USER: ausubel
+          POSTGRES_PASSWORD: ci-compose-check-password-24ch
+          APP_ORIGIN: http://localhost:4280
+          APP_PROFILE: demo
+          SESSION_COOKIE_SECURE: "false"
+          SESSION_TTL_MINUTES: "120"
+          HTTP_PORT: "4280"
+          TLS_PORT: "4443"
+          TLS_DIR: ./.local/tls
+          OLLAMA_URL: http://host.docker.internal:11434
+          OLLAMA_CHAT_MODEL: qwen3:4b
+          OLLAMA_EMBED_MODEL: bge-m3:latest
+          SERVICE_TIMEOUT_SECONDS: "3"
+          AUTOMATION_TOKEN: ci-check-only-token
+          N8N_ENCRYPTION_KEY: ci-check-only-encryption-key-0000
+          N8N_BASIC_AUTH_USER: ausubel_ops
+          N8N_BASIC_AUTH_PASSWORD: ci-check-password
+        run: |
+          docker compose --profile demo --profile automation config --quiet
+          APP_ORIGIN=https://localhost:4443 APP_PROFILE=institutional SESSION_COOKIE_SECURE=true N8N_ENCRYPTION_KEY= docker compose --profile institutional config --quiet
+
+      - name: Construir imagen backend
+        run: |
+          docker build -t ausubel-edu-backend:ci ./backend
+
+      - name: Construir imagen frontend (Angular + Nginx)
+        run: |
+          docker build --build-context nginx_config=./infrastructure/nginx -t ausubel-edu-frontend:ci ./frontend
+
+      - name: Exportar reporte de validación CI y paquete de código limpio
+        if: success()
+        run: |
+          mkdir -p ci-artifacts
+          git rev-parse HEAD > ci-artifacts/commit.txt
+          docker images --format "{{.Repository}}:{{.Tag}} {{.Size}}" | grep ausubel > ci-artifacts/images.txt
+          ls -la ci-artifacts
+
+      - name: Subir artefactos de compilación CI
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-build-report
+          path: ci-artifacts/
+          retention-days: 14

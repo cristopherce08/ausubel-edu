@@ -14,6 +14,7 @@
           }
           @if (!feature && user.role === 'admin') {
             <a aeFocusTarget="servicios"><lucide-icon [img]="icons.Activity" [size]="18" aria-hidden="true"></lucide-icon> Servicios</a>
+            <a aeFocusTarget="automatizaciones"><lucide-icon [img]="icons.Clock" [size]="18" aria-hidden="true"></lucide-icon> Automatizaciones</a>
           }
           @if (!feature) {
             <a aeFocusTarget="guia"><lucide-icon [img]="icons.BookOpen" [size]="18" aria-hidden="true"></lucide-icon> Guía del espacio</a>
@@ -131,6 +132,154 @@
                   </div>
                 </dl>
               </div>
+            }
+          </section>
+
+          <section id="automatizaciones" tabindex="-1" class="automations" aria-labelledby="automation-title">
+            <div class="section-heading">
+              <div>
+                <h2 id="automation-title">Automatizaciones n8n</h2>
+                <p class="section-subtitle">Ejecuciones reales registradas en la base local mediante interfaz autenticada y perfil aislado.</p>
+              </div>
+              <div class="section-actions">
+                <button class="button button--quiet" type="button" [disabled]="checking() || runningWorkflow() !== null" (click)="refresh()">
+                  <lucide-icon [img]="icons.RefreshCw" [size]="16" aria-hidden="true"></lucide-icon> Recargar flujos
+                </button>
+              </div>
+            </div>
+
+            @if (automationMessage()) { <p class="notice" role="status">{{ automationMessage() }}</p> }
+            @if (automationsError()) { <p class="form-error" role="alert">{{ automationsError() }}</p> }
+
+            @if (automations(); as overview) {
+              @if (!overview.automation_enabled) {
+                <p class="automation-notice" role="status">{{ overview.notice }}</p>
+              } @else {
+                @if (overview.pending_notifications; as notif) {
+                  <div class="automation-callout" role="status">
+                    <strong>Revisión curricular (AUT-04):</strong>
+                    <span>{{ notif.headline }}</span>
+                    @if (notif.items.length) {
+                      <span class="automation-callout-meta">({{ notif.pending_count }} pendiente(s) de aprobación docente)</span>
+                    }
+                  </div>
+                }
+
+                <div class="automation-grid" [attr.aria-busy]="checking()">
+                  @for (wf of overview.workflows; track wf.code) {
+                    <article class="automation-card">
+                      <div class="automation-card-top">
+                        <span class="automation-code">{{ wf.code }}</span>
+                        @if (wf.last_run; as run) {
+                          <span class="automation-badge" [class.automation-badge--ok]="run.status === 'success'" [class.automation-badge--warn]="run.status === 'warning'" [class.automation-badge--err]="run.status === 'error' || run.status === 'blocked'">
+                            {{ automationStatusLabel(run.status) }}
+                          </span>
+                        } @else {
+                          <span class="automation-badge">Sin ejecución</span>
+                        }
+                      </div>
+                      <h3>{{ wf.name }}</h3>
+                      <p class="automation-desc">{{ wf.description }}</p>
+                      <dl class="automation-meta">
+                        <div>
+                          <dt>Programación</dt>
+                          <dd>{{ wf.schedule_label }}</dd>
+                        </div>
+                        <div>
+                          <dt>Última ejecución</dt>
+                          <dd>
+                            @if (wf.last_run; as run) {
+                              {{ run.started_at ? (run.started_at | date:'dd/MM/yy HH:mm:ss':'-0500':'es-PE') : '—' }} · {{ triggerLabel(run.trigger_source) }}
+                            } @else { Sin registros }
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Duración</dt>
+                          <dd>{{ wf.last_run?.duration_ms != null ? wf.last_run!.duration_ms + ' ms' : '—' }}</dd>
+                        </div>
+                        <div>
+                          <dt>Próxima ejecución</dt>
+                          <dd>{{ wf.next_run_at ? (wf.next_run_at | date:'dd/MM/yy HH:mm':'-0500':'es-PE') + ' (UTC-5)' : 'Bajo demanda' }}</dd>
+                        </div>
+                        <div>
+                          <dt>Incidencias recientes</dt>
+                          <dd>{{ wf.recent_incidents_count }}</dd>
+                        </div>
+                      </dl>
+                      @if (wf.last_run?.incident; as inc) {
+                        <p class="automation-incident" role="status">
+                          <lucide-icon [img]="icons.AlertTriangle" [size]="15" aria-hidden="true"></lucide-icon>
+                          <span>{{ inc }}</span>
+                        </p>
+                      }
+                      <div class="automation-card-actions">
+                        <button
+                          class="button button--quiet"
+                          type="button"
+                          [disabled]="runningWorkflow() !== null || checking()"
+                          (click)="runAutomation(wf.code)"
+                        >
+                          <lucide-icon [img]="icons.Play" [size]="15" aria-hidden="true"></lucide-icon>
+                          {{ runningWorkflow() === wf.code ? 'Ejecutando…' : 'Probar ' + wf.code }}
+                        </button>
+                      </div>
+                    </article>
+                  }
+                </div>
+
+                @if (overview.incidents.length) {
+                  <div class="automation-subblock">
+                    <h3>Incidencias registradas</h3>
+                    <ul class="incident-list">
+                      @for (inc of overview.incidents.slice(0, 6); track inc.id) {
+                        <li>
+                          <strong>{{ inc.workflow_code }}</strong>
+                          <span>{{ inc.started_at ? (inc.started_at | date:'dd/MM/yy HH:mm:ss':'-0500':'es-PE') : '—' }}</span>
+                          <span>{{ inc.incident ?? automationStatusLabel(inc.status) }}</span>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+
+                <div class="automation-subblock">
+                  <h3>Historial de ejecuciones</h3>
+                  @if (!overview.history.length) {
+                    <p class="automation-desc">Aún no hay ejecuciones registradas en la base de demostración.</p>
+                  } @else {
+                    <div class="table-wrap">
+                      <table class="automation-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Flujo</th>
+                            <th scope="col">Origen</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col">Duración</th>
+                            <th scope="col">Inicio</th>
+                            <th scope="col">Incidencia</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (row of overview.history.slice(0, 12); track row.id) {
+                            <tr>
+                              <td><strong>{{ row.workflow_code }}</strong></td>
+                              <td>{{ triggerLabel(row.trigger_source) }}</td>
+                              <td>
+                                <span class="automation-badge" [class.automation-badge--ok]="row.status === 'success'" [class.automation-badge--warn]="row.status === 'warning'" [class.automation-badge--err]="row.status === 'error' || row.status === 'blocked'">
+                                  {{ automationStatusLabel(row.status) }}
+                                </span>
+                              </td>
+                              <td class="num-cell">{{ row.duration_ms != null ? row.duration_ms + ' ms' : '—' }}</td>
+                              <td class="num-cell">{{ row.started_at ? (row.started_at | date:'dd/MM HH:mm:ss':'-0500':'es-PE') : '—' }}</td>
+                              <td>{{ row.incident ?? 'Sin incidencia' }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                </div>
+              }
             }
           </section>
         }

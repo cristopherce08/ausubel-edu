@@ -1,0 +1,141 @@
+{
+  "id": "ausubel-aut-05",
+  "name": "AUT-05: Coordinación de respaldos protegidos",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "tags": [],
+  "nodes": [
+    {
+      "id": "aut05-schedule",
+      "name": "Ventana nocturna de respaldo",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 23 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aut05-manual",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 420],
+      "parameters": {}
+    },
+    {
+      "id": "aut05-http",
+      "name": "Coordinar respaldo vía FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 320],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/aut-05/backup-coordinate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ trigger_source: ($execution && $execution.mode === 'trigger') ? 'n8n_schedule' : 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut05') }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      }
+    },
+    {
+      "id": "aut05-ok",
+      "name": "Ticket autorizado emitido",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [780, 220],
+      "parameters": {}
+    },
+    {
+      "id": "aut05-err",
+      "name": "Registrar incidencia AUT-05",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 440],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/incident",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ workflow_code: 'AUT-05', incident: String($json.message || $json.error || 'Error coordinando respaldo protegido desde n8n'), trigger_source: 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut05-err') }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Ventana nocturna de respaldo": {
+      "main": [
+        [
+          {
+            "node": "Coordinar respaldo vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Coordinar respaldo vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Coordinar respaldo vía FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Ticket autorizado emitido",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar incidencia AUT-05",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

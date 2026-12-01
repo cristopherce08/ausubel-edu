@@ -58,10 +58,11 @@ def forbidden_secret_tokens() -> list[str]:
         p = ROOT / fname
         if p.is_file():
             for line in p.read_text().splitlines():
-                if line.startswith("POSTGRES_PASSWORD=") and "=" in line:
-                    pw = line.split("=", 1)[1].strip()
-                    if len(pw) >= 10:
-                        tokens.append(pw)
+                for key in ("POSTGRES_PASSWORD=", "AUTOMATION_TOKEN=", "N8N_BASIC_AUTH_PASSWORD=", "N8N_ENCRYPTION_KEY="):
+                    if line.startswith(key) and "=" in line:
+                        pw = line.split("=", 1)[1].strip()
+                        if len(pw) >= 10:
+                            tokens.append(pw)
     return tokens
 
 
@@ -123,11 +124,28 @@ def build_package(version: str = VERSION) -> dict:
     return meta
 
 
+def check_clean_tree() -> dict:
+    files = git_tracked_files()
+    secrets = forbidden_secret_tokens()
+    for rel in files:
+        text = (ROOT / rel).read_bytes().decode("utf-8", errors="ignore")
+        for tok in secrets:
+            if tok in text:
+                raise SystemExit(f"BLOQUEADO: posible secreto detectado en {rel.as_posix()}")
+    return {
+        "tracked_files_count": len(files),
+        "secret_patterns_checked": len(secrets),
+        "secrets_found": 0,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", default=VERSION)
+    parser.add_argument("--check-only", action="store_true", help="Verifica secretos sin generar comprimidos")
     args = parser.parse_args()
-    print(json.dumps(build_package(args.version), indent=2, ensure_ascii=False))
+    payload = check_clean_tree() if args.check_only else build_package(args.version)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

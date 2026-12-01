@@ -1,0 +1,141 @@
+{
+  "id": "ausubel-aut-04",
+  "name": "AUT-04: Notificaciones de materiales pendientes",
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "tags": [],
+  "nodes": [
+    {
+      "id": "aut04-schedule",
+      "name": "Revisión cada 2 horas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aut04-manual",
+      "name": "Ejecución manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 420],
+      "parameters": {}
+    },
+    {
+      "id": "aut04-http",
+      "name": "Consultar pendientes vía FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 320],
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/aut-04/pending-materials",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ trigger_source: ($execution && $execution.mode === 'trigger') ? 'n8n_schedule' : 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut04') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "aut04-ok",
+      "name": "Alerta interna registrada",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [780, 220],
+      "parameters": {}
+    },
+    {
+      "id": "aut04-err",
+      "name": "Registrar incidencia AUT-04",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 440],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ausubel-http-auth-cred",
+          "name": "Ausubel Demo Automation Token"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/automation/incident",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ workflow_code: 'AUT-04', incident: String($json.message || $json.error || 'Error consultando materiales pendientes desde n8n'), trigger_source: 'n8n_manual', execution_id: String(($execution && $execution.id) || 'n8n-aut04-err') }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Revisión cada 2 horas": {
+      "main": [
+        [
+          {
+            "node": "Consultar pendientes vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecución manual": {
+      "main": [
+        [
+          {
+            "node": "Consultar pendientes vía FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar pendientes vía FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Alerta interna registrada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar incidencia AUT-04",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

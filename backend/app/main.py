@@ -7,6 +7,7 @@ from app.curriculum.retrieval import router as retrieval_router
 from app.curriculum.routes import router as library_router
 from app.planning.routes import router as planning_router
 from app.auth.routes import router as auth_router
+from app.platform.automation_routes import admin_automation_router, automation_router
 from app.platform.health import router as health_router
 from app.research.analysis.routes import router as research_analysis
 from app.research.catalog import router as research_catalog
@@ -43,6 +44,8 @@ async def invalid_request(_request: Request, _error: RequestValidationError) -> 
 
 app.include_router(auth_router, prefix="/api")
 app.include_router(health_router, prefix="/api")
+app.include_router(automation_router, prefix="/api")
+app.include_router(admin_automation_router, prefix="/api")
 
 app.include_router(academic_router, prefix="/api")
 app.include_router(planning_router, prefix="/api")

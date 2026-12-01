@@ -2,10 +2,17 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { Activity, BookOpen, CircleCheck, CircleMinus, House, LogOut, LucideAngularModule, RefreshCw } from 'lucide-angular';
+import { Activity, AlertTriangle, BookOpen, CircleCheck, CircleMinus, Clock, House, LogOut, LucideAngularModule, Play, RefreshCw } from 'lucide-angular';
 import { BrandService } from '../core/brand.service';
 import { FocusTargetDirective } from '../core/focus-target.directive';
-import { ServiceName, ServiceStatus, SessionService, TutorRuntimeStatus } from '../core/session.service';
+import {
+  AutomationOverview,
+  AutomationStatus,
+  ServiceName,
+  ServiceStatus,
+  SessionService,
+  TutorRuntimeStatus,
+} from '../core/session.service';
 import { AcademicComponent } from '../learning/academic.component';
 import { GroupsComponent } from '../learning/groups.component';
 import { LabComponent } from '../learning/lab.component';
@@ -37,7 +44,7 @@ export class WorkspaceComponent implements OnInit {
   protected readonly brand = inject(BrandService).identity;
   protected readonly account = this.session.account;
   protected readonly content = computed(() => workspaceCopy[this.account()?.role ?? 'student']);
-  protected readonly icons = { Activity, BookOpen, CircleCheck, CircleMinus, House, LogOut, RefreshCw, roles: roleIcons };
+  protected readonly icons = { Activity, AlertTriangle, BookOpen, CircleCheck, CircleMinus, Clock, House, LogOut, Play, RefreshCw, roles: roleIcons };
   protected readonly checks: { key: ServiceName; label: string }[] = [
     { key: 'postgres', label: 'PostgreSQL' },
     { key: 'qdrant', label: 'Qdrant' },
@@ -46,11 +53,15 @@ export class WorkspaceComponent implements OnInit {
   ];
   protected readonly statuses = signal<Record<ServiceName, ServiceStatus> | null>(null);
   protected readonly tutorRuntime = signal<TutorRuntimeStatus | null>(null);
+  protected readonly automations = signal<AutomationOverview | null>(null);
   protected readonly checking = signal(false);
   protected readonly warming = signal(false);
+  protected readonly runningWorkflow = signal<string | null>(null);
   protected readonly closing = signal(false);
   protected readonly servicesError = signal('');
   protected readonly preheatMessage = signal('');
+  protected readonly automationsError = signal('');
+  protected readonly automationMessage = signal('');
   protected readonly logoutError = signal('');
 
   ngOnInit(): void {
@@ -60,15 +71,19 @@ export class WorkspaceComponent implements OnInit {
   protected async refresh(): Promise<void> {
     this.checking.set(true);
     this.servicesError.set('');
+    this.automationsError.set('');
     try {
-      const [services, runtime] = await Promise.all([
+      const [services, runtime, automations] = await Promise.all([
         this.session.checkServices(),
         this.session.checkTutorRuntime(),
+        this.session.getAutomations(),
       ]);
       this.statuses.set(services);
       this.tutorRuntime.set(runtime);
+      this.automations.set(automations);
     } catch (error) {
       this.statuses.set(null);
+      this.automations.set(null);
       if (error instanceof HttpErrorResponse && error.status === 401) {
         this.session.account.set(null);
         await this.router.navigate(['/acceso'], { queryParams: { estado: 'sesion' } });
@@ -108,6 +123,59 @@ export class WorkspaceComponent implements OnInit {
     } finally {
       this.warming.set(false);
     }
+  }
+
+  protected async runAutomation(code: string): Promise<void> {
+    if (this.runningWorkflow()) return;
+    this.runningWorkflow.set(code);
+    this.automationsError.set('');
+    this.automationMessage.set('');
+    try {
+      const run = await this.session.triggerAutomation(code);
+      this.automationMessage.set(
+        `Flujo ${code} ejecutado (${this.automationStatusLabel(run.status)}${run.duration_ms != null ? ` · ${run.duration_ms} ms` : ''}).`,
+      );
+      await this.refresh();
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        this.session.account.set(null);
+        await this.router.navigate(['/acceso'], { queryParams: { estado: 'sesion' } });
+      } else {
+        this.automationsError.set(
+          error instanceof HttpErrorResponse && typeof error.error?.detail === 'string'
+            ? error.error.detail
+            : `No se pudo ejecutar el flujo ${code}.`,
+        );
+        try {
+          this.automations.set(await this.session.getAutomations());
+        } catch {
+          // Mantiene el último estado visible si el panel está sin respuesta.
+        }
+      }
+    } finally {
+      this.runningWorkflow.set(null);
+    }
+  }
+
+  protected automationStatusLabel(status: AutomationStatus): string {
+    const labels: Record<AutomationStatus, string> = {
+      success: 'Exitoso',
+      warning: 'Con advertencia',
+      error: 'Con error',
+      blocked: 'Bloqueado',
+      running: 'En curso',
+    };
+    return labels[status];
+  }
+
+  protected triggerLabel(source: string): string {
+    const labels: Record<string, string> = {
+      n8n_schedule: 'Programado (n8n)',
+      n8n_manual: 'Manual (n8n)',
+      admin_manual: 'Panel admin',
+      test: 'Verificación',
+    };
+    return labels[source] ?? source;
   }
 
   protected preparationLabel(state: TutorRuntimeStatus['preparation_state']): string {
