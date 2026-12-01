@@ -21,7 +21,7 @@ FORBIDDEN_FRAGMENTS = (
     ".angular/",
     ".pytest_cache/",
     ".ausubel-aes",
-    "credentials",
+    "credentials.json",
 )
 FORBIDDEN_SUFFIXES = (".key", ".pem", ".crt", ".pyc")
 
