@@ -236,3 +236,10 @@ erDiagram
 
 - `research_statistical_runs`: identifica `study_id`, `cohort_id` (FK compuesta hacia `research_cohorts`), `actor_id`, `profile` (`demo` o `institutional`), `dataset_sha256` (`^[a-f0-9]{64}$`), `engine_sha256`, `engine_version`, `libraries` y `options` (`JSONB`), junto con cuatro cargas binarias cifradas con AES-256-GCM (`snapshot`, `result`, `engine_source`, `report`) e índices sobre `study_id` y `cohort_id`.
 - `research_statistical_reviews`: registra revisiones metodológicas (`reviewed` o `changes_requested`) vinculadas a `run_id` y `actor_id`, con referencia cifrada en `evidence` y fecha `reviewed_at`.
+
+## Migración `20261130_0010` (Fase 7)
+
+La migración `20261130_0010_proteccion_historica_conversaciones` añade protección histórica AES-256-GCM sobre conversaciones del tutor manteniendo compatibilidad de lectura durante transición idempotente (`app/tutor/protection.py`):
+
+- **`tutor_turns`**: incorpora `payload` (`bytea`, carga JSON cifrada con `{question, answer, guiding_question}` bajo propósito `tutor_turn` y sobre versionado `AK2`) y `has_check` (`boolean`, `server_default=false`, preservando consultas de existencia de pregunta guía para comprobaciones sin descifrar el texto). Tras validar la migración histórica idempotente, las columnas en claro `question`, `answer` y `guiding_question` se limpian a `NULL`.
+- **`tutor_turn_sources`**: incorpora `payload` (`bytea`, carga `{lab_excerpt}` cifrada bajo propósito `tutor_turn_source`) y limpia `lab_excerpt` a `NULL` una vez verificado.

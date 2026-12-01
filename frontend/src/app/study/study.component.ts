@@ -203,6 +203,7 @@ export class StudyComponent implements OnInit {
         this.turnId.set(value.turn_id);
       });
       if (this.lesson()?.id === lesson.id) {
+        this.stage.set(turn.status === 'ready' ? 'ready' : '');
         this.turns.update(items => [...items.filter(item => item.id !== turn.id), turn]);
         this.question = '';
         this.setLesson(await this.api.get<SessionDetail>(`study/sessions/${lesson.id}`));

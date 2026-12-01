@@ -3,8 +3,6 @@ from contextlib import suppress
 from datetime import UTC, datetime
 import json
 import logging
-
-import httpx
 from time import perf_counter
 from typing import Literal
 
@@ -18,7 +16,7 @@ from typing import Annotated
 from uuid import UUID
 
 from app.auth.dependencies import Config, Database, check_origin, require_permission
-from app.auth.models import UserAccount
+from app.auth.models import AuditEvent, UserAccount
 from app.auth.security import digest
 from app.config import Settings, get_settings
 from app.curriculum.clients import elapsed
@@ -30,17 +28,25 @@ from app.tutor.policy import (
     INSUFFICIENT, SAFETY_REPLIES, SAFE_FALLBACK, STRATEGIES, GroundedDraft, clean_context, output_gate, student_guidance,
 )
 from app.tutor.provider import LanguageProvider, ModelError, OllamaProvider
+from app.tutor.protection import seal_turn, turn_texts
+from app.tutor.queue import (
+    InferenceQueue, QueueActorBusyError, QueueCancelledError, QueueFullError, QueueTimeoutError,
+)
 from app.tutor.store import (
     LabView, TurnView, Work, actor_can_continue, finish, prepare, recover_sources, render,
 )
+from app.tutor.warmup import run_preheat
 
 
 router = APIRouter(tags=["Tutor Ausubel"])
 Student = Annotated[UserAccount, Depends(require_permission("study:own"))]
 Operator = Annotated[UserAccount, Depends(require_permission("tutor:lab"))]
 origin = [Depends(check_origin)]
-capacity = asyncio.BoundedSemaphore(get_settings().tutor_concurrency)
-provider: LanguageProvider = OllamaProvider(get_settings())
+_settings = get_settings()
+inference_queue = InferenceQueue(
+    _settings.tutor_concurrency, _settings.tutor_queue_max, _settings.tutor_queue_timeout_seconds,
+)
+provider: LanguageProvider = OllamaProvider(_settings)
 logger = logging.getLogger("ausubel.tutor")
 SSE = {200: {"content": {"text/event-stream": {}}}}
 
@@ -129,19 +135,24 @@ def retry_context(context: dict) -> str:
 
 async def stream_turn(work: Work, token_hash: str, settings: Settings, start: float):
     metrics: dict = {
-        "input_validation_ms": work.input_validation_ms, "embedding_ms": 0, "qdrant_ms": 0,
-        "verification_ms": 0, "context_ms": 0, "first_token_ms": None, "generation_ms": 0,
+        "input_validation_ms": work.input_validation_ms, "queue_ms": 0, "queue_outcome": "not_run",
+        "embedding_ms": 0, "qdrant_ms": 0,
+        "verification_ms": 0, "retrieval_ms": 0, "context_ms": 0, "first_token_ms": None, "generation_ms": 0,
         "output_validation_ms": 0, "output_tokens": 0, "tokens_per_second": None,
         "model_state": "not_run", "embedding_state": "not_run",
     }
     sources = []
-    acquired = False
+    lease = None
+    acquire_task: asyncio.Task | None = None
 
     async def save(status: str, outcome: str, message: str, question: str | None = None, numbers: list[int] | None = None):
         await run_in_threadpool(
             finish, work, settings, start, metrics, status=status, outcome=outcome, answer=message,
             question=question, results=sources, numbers=numbers,
         )
+
+    async def can_continue() -> bool:
+        return await run_in_threadpool(actor_can_continue, work, token_hash)
 
     try:
         yield event("progress", {"turn_id": str(work.id), "stage": "checking"})
@@ -150,19 +161,51 @@ async def stream_turn(work: Work, token_hash: str, settings: Settings, start: fl
         elif work.search is None:
             await save("ready", "insufficient_knowledge", INSUFFICIENT)
         else:
-            queue_start = perf_counter()
+            queued_signal = asyncio.Event()
+
+            async def on_queued() -> None:
+                queued_signal.set()
+
+            acquire_task = asyncio.create_task(inference_queue.acquire(
+                turn_id=work.id,
+                actor_id=work.actor_id,
+                mode="laboratory" if work.session_id is None else "student",
+                on_queued=on_queued,
+                can_continue=can_continue,
+            ))
+            wait_queued = asyncio.create_task(queued_signal.wait())
             try:
-                await asyncio.wait_for(capacity.acquire(), timeout=.35)
-            except TimeoutError:
+                done, _ = await asyncio.wait({acquire_task, wait_queued}, return_when=asyncio.FIRST_COMPLETED)
+                if wait_queued in done and not acquire_task.done():
+                    yield event("progress", {"turn_id": str(work.id), "stage": "queued"})
+            finally:
+                if not wait_queued.done():
+                    wait_queued.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await wait_queued
+            try:
+                lease = await acquire_task
+            except QueueCancelledError:
+                raise Stopped from None
+            except (QueueFullError, QueueTimeoutError, QueueActorBusyError) as exc:
+                metrics["queue_outcome"] = str(exc)
+                metrics["queue_ms"] = elapsed(start)
                 await save("failed", "capacity", "El tutor está atendiendo otras consultas. Puedes reintentar en unos instantes.")
                 yield event("result", (await run_in_threadpool(load_result, work)).model_dump(mode="json"))
                 return
-            acquired = True
-            metrics["queue_ms"] = elapsed(queue_start)
+
+            metrics["queue_ms"] = lease.waited_ms
+            metrics["queue_outcome"] = lease.outcome
+            metrics["queue_position"] = lease.position
+            metrics["queue_depth"] = lease.depth
             yield event("progress", {"turn_id": str(work.id), "stage": "retrieving"})
             found = await cancellable(run_in_threadpool(recover_sources, work, settings), work, token_hash)
-            metrics.update(embedding_ms=found.embedding_ms, qdrant_ms=found.qdrant_ms,
-                           verification_ms=found.verification_ms, embedding_state=found.model_state)
+            metrics.update(
+                embedding_ms=found.embedding_ms, qdrant_ms=found.qdrant_ms,
+                verification_ms=found.verification_ms,
+                retrieval_ms=found.embedding_ms + found.qdrant_ms + found.verification_ms,
+                embedding_state=found.model_state,
+            )
             context_start = perf_counter()
             fragments = []
             for result in found.results:
@@ -197,13 +240,14 @@ async def stream_turn(work: Work, token_hash: str, settings: Settings, start: fl
                 metrics["initial_output_gate"] = gate
                 metrics["generation_attempts"] = 1
                 spent_validation = elapsed(begin_validation)
-                if gate == "unsupported" and work.strategy not in {"activation", "metacognition"}:
-                    remaining = settings.tutor_timeout_seconds - (perf_counter()-start)
+                if gate in {"unsupported", "citation", "question"} and work.strategy not in {"activation", "metacognition"}:
+                    remaining = settings.tutor_timeout_seconds - (perf_counter() - start)
                     if remaining > 1:
                         metrics["generation_attempts"] = 2
+                        metrics["retry_reason"] = gate
                         retry_start = perf_counter()
                         try:
-                            async with asyncio.timeout(min(5, remaining)):
+                            async with asyncio.timeout(min(6, remaining)):
                                 retry = await cancellable(provider.generate(
                                     work.system, retry_context(context), "focused",
                                 ), work, token_hash)
@@ -246,8 +290,12 @@ async def stream_turn(work: Work, token_hash: str, settings: Settings, start: fl
         await save("failed", "technical_error", "La orientación se interrumpió. Puedes volver a intentarlo.")
         yield event("result", (await run_in_threadpool(load_result, work)).model_dump(mode="json"))
     finally:
-        if acquired:
-            capacity.release()
+        if acquire_task is not None and not acquire_task.done():
+            acquire_task.cancel()
+            with suppress(BaseException):
+                await acquire_task
+        if lease is not None:
+            await lease.release()
 
 
 def open_stream(
@@ -269,26 +317,16 @@ def student_turn(session_id: UUID, data: TurnInput, db: Database, actor: Student
 
 
 @router.post("/tutor/lab/preheat", dependencies=origin)
-async def preheat(actor: Operator, settings: Config) -> dict:
-    if capacity.locked():
-        raise HTTPException(429, "El tutor está ocupado. Reintenta cuando termine la consulta.")
-    async with capacity:
-        start = perf_counter()
-        try:
-            async with httpx.AsyncClient(base_url=settings.ollama_url, timeout=18, trust_env=False) as client:
-                chat = await client.post("/api/chat", json={
-                    "model": settings.ollama_chat_model, "messages": [], "keep_alive": "10m",
-                    "options": {"num_ctx": settings.tutor_context_tokens}, "stream": False,
-                })
-                chat.raise_for_status()
-                embed = await client.post("/api/embed", json={
-                    "model": settings.ollama_embed_model, "input": "Preparación curricular de demostración.",
-                    "keep_alive": "10m",
-                })
-                embed.raise_for_status()
-        except httpx.HTTPError:
-            raise HTTPException(503, "No se pudo preparar Ollama en este momento") from None
-    return {"status": "ready", "elapsed_ms": elapsed(start)}
+async def preheat(actor: Operator, settings: Config, db: Database) -> dict:
+    try:
+        result = await run_preheat(settings, inference_queue, actor.id)
+    except HTTPException:
+        db.add(AuditEvent(event="tutor.preheat_failed", actor_id=actor.id))
+        db.commit()
+        raise
+    db.add(AuditEvent(event="tutor.preheat", actor_id=actor.id))
+    db.commit()
+    return result
 
 
 @router.post("/tutor/lab/turns", dependencies=origin, response_class=StreamingResponse, responses=SSE)
@@ -315,13 +353,19 @@ def laboratory_history(db: Database, actor: Operator) -> list[LabView]:
 
 def cancel(db: Database, actor: UserAccount, turn: TutorTurn, settings: Config) -> TurnView:
     if turn.status == "running":
-        turn.status, turn.finished_at, turn.answer = "cancelled", datetime.now(UTC), "Consulta detenida."
+        turn.status, turn.finished_at = "cancelled", datetime.now(UTC)
+        seal_turn(
+            settings, turn,
+            question=turn_texts(settings, turn)["question"],
+            answer="Consulta detenida.",
+            guiding_question=None,
+        )
         db.add(GenerationMetric(
             turn_id=turn.id, model=settings.ollama_chat_model, configuration="cancelled", outcome="cancelled",
             measurements={"total_ms": round((turn.finished_at - turn.created_at).total_seconds() * 1000)},
         ))
         db.commit()
-    return render(db, actor, turn, lab=turn.mode == "laboratory")
+    return render(db, actor, turn, lab=turn.mode == "laboratory", settings=settings)
 
 
 def select_lab(db: Database, actor: UserAccount, turn_id: UUID, lock: bool = False) -> TutorTurn:

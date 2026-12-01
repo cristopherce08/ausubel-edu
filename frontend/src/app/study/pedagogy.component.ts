@@ -85,6 +85,7 @@ export class PedagogyComponent implements OnInit {
         this.stage.set(value.stage);
         this.turnId.set(value.turn_id);
       });
+      this.stage.set(result.status === 'ready' ? 'ready' : '');
       this.runs.update(items => [result, ...items.filter(item => item.id !== result.id)].slice(0, 20));
       this.choose(result);
     } catch (error) {

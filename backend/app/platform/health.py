@@ -8,8 +8,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import Config, require_permission
+from app.auth.dependencies import Config, Database, check_origin, require_permission
+from app.auth.models import AuditEvent, UserAccount
 from app.db import engine
+from app.tutor.routes import inference_queue
+from app.tutor.warmup import inspect_runtime, run_preheat
 
 
 router = APIRouter(prefix="/health", tags=["Estado local"])
@@ -91,3 +94,26 @@ async def ready(settings: Config, response: Response) -> Readiness:
 @router.get("/services", dependencies=[Depends(require_permission("services:read"))])
 async def services(settings: Config) -> dict[str, ServiceCheck]:
     return await collect_services(settings)
+
+
+@router.get("/tutor", dependencies=[Depends(require_permission("services:read"))])
+async def tutor_runtime(settings: Config) -> dict:
+    async with httpx.AsyncClient(timeout=settings.service_timeout_seconds, trust_env=False) as client:
+        _, _, runtime = await inspect_runtime(client, settings, inference_queue)
+    return runtime
+
+
+@router.post("/preheat", dependencies=[Depends(require_permission("services:read")), Depends(check_origin)])
+async def admin_preheat(
+    settings: Config, db: Database,
+    actor: UserAccount = Depends(require_permission("services:read")),
+) -> dict:
+    try:
+        result = await run_preheat(settings, inference_queue, actor.id)
+    except Exception:
+        db.add(AuditEvent(event="tutor.preheat_failed", actor_id=actor.id))
+        db.commit()
+        raise
+    db.add(AuditEvent(event="tutor.preheat", actor_id=actor.id))
+    db.commit()
+    return result

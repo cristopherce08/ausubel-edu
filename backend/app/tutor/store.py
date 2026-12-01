@@ -3,11 +3,11 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.academics.access import require_context
@@ -21,6 +21,7 @@ from app.study.models import StudySession
 from app.study.service import clock, current_scope, maybe_alert, owned, record, sample, seen, snapshot
 from app.tutor.models import Conversation, GenerationMetric, LabEvaluation, PromptVersion, TutorTurn, TurnSource, Understanding
 from app.tutor.policy import SAFE_FALLBACK, clean_context, choose, safety_status
+from app.tutor.protection import seal_source_payload, seal_turn, source_excerpt, turn_texts
 
 
 RETIRED_SOURCE = "La fuente de esta orientación ya no está disponible. Puedes consultar el material actualizado o pedir ayuda a tu docente."
@@ -104,8 +105,14 @@ def prepare(db: Session, actor: UserAccount, settings: Settings, data, session_i
         TutorTurn.conversation_id == conversation.id, TutorTurn.request_id == data.request_id,
     ))
     if existing and existing.status == "running" and existing.expires_at <= now:
+        existing_texts = turn_texts(settings, existing)
         existing.status, existing.finished_at = "failed", now
-        existing.answer = "La consulta se interrumpió. Puedes volver a enviarla."
+        seal_turn(
+            settings, existing,
+            question=existing_texts["question"],
+            answer="La consulta se interrumpió. Puedes volver a enviarla.",
+            guiding_question=None,
+        )
         db.commit()
     if existing:
         return existing, None
@@ -122,9 +129,17 @@ def prepare(db: Session, actor: UserAccount, settings: Settings, data, session_i
         context = require_context(db, actor, data.grade_subject_id, data.unit_id, data.topic_id)
         unit, topic = data.unit_id, data.topic_id
 
-    db.execute(update(TutorTurn).where(
+    for stale in db.scalars(select(TutorTurn).where(
         TutorTurn.conversation_id == conversation.id, TutorTurn.status == "running", TutorTurn.expires_at <= now,
-    ).values(status="failed", finished_at=now, answer="La consulta se interrumpió. Puedes volver a enviarla."))
+    ).with_for_update()).all():
+        stale_texts = turn_texts(settings, stale)
+        stale.status, stale.finished_at = "failed", now
+        seal_turn(
+            settings, stale,
+            question=stale_texts["question"],
+            answer="La consulta se interrumpió. Puedes volver a enviarla.",
+            guiding_question=None,
+        )
     if db.scalar(select(TutorTurn.id).where(TutorTurn.conversation_id == conversation.id, TutorTurn.status == "running")):
         raise HTTPException(409, "Ya hay una orientación en curso")
     previous_query = select(TutorTurn).where(TutorTurn.conversation_id == conversation.id)
@@ -162,14 +177,21 @@ def prepare(db: Session, actor: UserAccount, settings: Settings, data, session_i
             estrategia_estudio=clean_context(goal["strategy"], 160),
             submeta=clean_context(focus["title"], 120) if focus else "",
         )
+    decoded_completed = [(item, turn_texts(settings, item)) for item in completed]
     window = [
-        {"consulta": item.question[:180] if item.question else "", "orientacion": item.guiding_question[:140] if item.guiding_question else ""}
-        for item in reversed(completed[:settings.tutor_history_turns])
+        {
+            "consulta": texts["question"][:180] if texts["question"] else "",
+            "orientacion": texts["guiding_question"][:140] if texts["guiding_question"] else "",
+        }
+        for item, texts in reversed(decoded_completed[:settings.tutor_history_turns])
         if item.knowledge == "sufficient"
     ]
     semantic_query = safe_query
     if len(semantic_query.split()) < 4 and data.intent in {"hint", "verify", "reflect"}:
-        prior = next((item.question for item in completed if item.knowledge == "sufficient" and item.question and len(item.question.split()) >= 4), "")
+        prior = next((
+            texts["question"] for item, texts in decoded_completed
+            if item.knowledge == "sufficient" and texts["question"] and len(texts["question"].split()) >= 4
+        ), "")
         semantic_query = prior or " ".join(value for value in (plan.get("tema"), plan.get("meta"), plan.get("unidad")) if value)
     variant = data.configuration if lesson is None else "focused"
     prompt_name = settings.tutor_prompt_version.replace("-", "_")
@@ -178,11 +200,13 @@ def prepare(db: Session, actor: UserAccount, settings: Settings, data, session_i
     if not prompt or prompt.sha256 != sha256(system.encode()).hexdigest():
         raise HTTPException(503, "La versión pedagógica requiere revisión")
     turn = TutorTurn(
-        conversation_id=conversation.id, request_id=data.request_id, prompt_version=prompt.version,
+        id=uuid4(), conversation_id=conversation.id, request_id=data.request_id, prompt_version=prompt.version,
         grade_subject_id=context.id, unit_id=unit, topic_id=topic, mode=lesson.mode if lesson else "laboratory",
         intent=data.intent, strategy=approach.strategy, hint_level=approach.hint_level,
-        question=safe_query or None, safety=safety, expires_at=now + timedelta(seconds=settings.tutor_timeout_seconds + 18),
+        safety=safety,
+        expires_at=now + timedelta(seconds=settings.tutor_queue_timeout_seconds + settings.tutor_timeout_seconds + 12),
     )
+    seal_turn(settings, turn, question=safe_query or None, answer=None, guiding_question=None)
     if lesson:
         sample(lesson, now, settings, interaction=True)
         record(db, lesson, data.request_id, "tutor_turn", intent=data.intent, hint_level=approach.hint_level)
@@ -271,13 +295,20 @@ def finish(
             answer, question, numbers, outcome = RETIRED_SOURCE, None, [], "source_changed"
         for number, item in eligible.items():
             if number in numbers or turn.mode == "laboratory":
+                excerpt = clean_context(item.fragment, 1100) if turn.mode == "laboratory" else None
                 db.add(TurnSource(
                     turn_id=turn.id, source_number=number, version_id=item.version_id, fragment_id=item.fragment_id,
                     reference=item.reference, score=item.score, cited=number in numbers,
-                    lab_excerpt=clean_context(item.fragment, 1100) if turn.mode == "laboratory" else None,
+                    lab_excerpt=None,
+                    payload=seal_source_payload(settings, turn.id, number, excerpt),
                 ))
         turn.status, turn.finished_at = status, datetime.now(UTC)
-        turn.answer, turn.guiding_question = answer, question
+        seal_turn(
+            settings, turn,
+            question=turn_texts(settings, turn)["question"],
+            answer=answer,
+            guiding_question=question,
+        )
         turn.knowledge = "sufficient" if numbers else "insufficient"
         if turn.safety != "safe":
             turn.strategy, turn.hint_level = "safe_redirect", 0
@@ -291,7 +322,8 @@ def finish(
         ))
 
 
-def render(db: Session, actor: UserAccount, turn: TutorTurn, lab: bool = False) -> TurnView:
+def render(db: Session, actor: UserAccount, turn: TutorTurn, lab: bool = False, settings: Settings | None = None) -> TurnView:
+    settings = settings or get_settings()
     rows = db.scalars(select(TurnSource).where(TurnSource.turn_id == turn.id).order_by(TurnSource.source_number)).all()
     authorized = authorized_source_rows(db, actor, turn, [item.version_id for item in rows]) if rows else {}
     sources = []
@@ -301,18 +333,21 @@ def render(db: Session, actor: UserAccount, turn: TutorTurn, lab: bool = False) 
         version, material = authorized[row.version_id]
         sources.append(LabSource(
             number=row.source_number, title=material.title, version=version.number, reference=row.reference,
-            url=f"/api/library/versions/{version.id}/file", score=row.score, excerpt=row.lab_excerpt, cited=row.cited,
+            url=f"/api/library/versions/{version.id}/file", score=row.score,
+            excerpt=source_excerpt(settings, row) if lab else None, cited=row.cited,
         ))
     references = [SourceView.model_validate(item, from_attributes=True) for item in sources if item.cited]
     revoked = len(references) < sum(item.cited for item in rows)
     check = db.get(Understanding, turn.id)
+    texts = turn_texts(settings, turn)
     data = {
-        "id": turn.id, "request_id": turn.request_id, "input": turn.question,
-        "message": RETIRED_SOURCE if revoked else turn.answer, "guiding_question": None if revoked else turn.guiding_question,
+        "id": turn.id, "request_id": turn.request_id, "input": texts["question"],
+        "message": RETIRED_SOURCE if revoked else texts["answer"],
+        "guiding_question": None if revoked else texts["guiding_question"],
         "status": turn.status, "strategy": turn.strategy, "hint_level": turn.hint_level,
         "knowledge": "insufficient" if revoked else turn.knowledge, "safety": turn.safety,
         "references": [] if revoked else references, "comprehension": check.outcome if check else None,
-        "verification": bool(turn.intent == "verify" and turn.guiding_question and not revoked),
+        "verification": bool(turn.intent == "verify" and texts["guiding_question"] and not revoked),
         "created_at": turn.created_at,
     }
     if lab:

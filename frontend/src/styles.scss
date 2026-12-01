@@ -191,7 +191,7 @@ lucide-icon { display: inline-flex; flex: 0 0 auto; vertical-align: middle; }
 .feature-empty { border-left: 3px solid var(--primary); background: var(--mist); padding: var(--space-4); }
 .feature-empty p { margin: 0; }
 .status-tag { font-size: .83rem; font-weight: 650; color: var(--primary); background: var(--mist); display: inline-block; padding: .22rem .54rem; }
-.data-scroll { overflow-x: auto; }
+.data-scroll { overflow-x: auto; position: relative; max-width: 100%; }
 .data-table { border-collapse: collapse; width: 100%; text-align: start; }
 .data-table th, .data-table td { padding: .7rem .5rem; text-align: start; border-bottom: 1px solid var(--line); }
 .data-table th { color: var(--muted); font-size: .85rem; }

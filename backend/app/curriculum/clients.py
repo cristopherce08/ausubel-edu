@@ -1,11 +1,18 @@
+from collections import OrderedDict
 from hashlib import sha256
 from math import isfinite
+from threading import Lock
 from time import perf_counter
 from uuid import UUID
 
 import httpx
 
 from app.config import get_settings
+
+
+_EMBED_CACHE_MAX = 128
+_embed_cache: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
+_embed_lock = Lock()
 
 
 class ServiceError(Exception):
@@ -54,9 +61,16 @@ class VectorClients:
         key = sha256(f"{self.model_name}:{digest}".encode()).hexdigest()[:16]
         return f"ausubel_{self.settings.app_profile}_{key}"
 
-    def embed(self, inputs: list[str]) -> list[list[float]]:
+    def embed(self, inputs: list[str], *, use_cache: bool = False) -> list[list[float]]:
+        if use_cache and len(inputs) == 1:
+            key = (self.model_name, inputs[0])
+            with _embed_lock:
+                cached = _embed_cache.get(key)
+                if cached is not None:
+                    _embed_cache.move_to_end(key)
+                    return [list(cached)]
         data = self.request("POST", f"{self.ollama}/api/embed", {
-            "model": self.model, "input": inputs, "truncate": False,
+            "model": self.model, "input": inputs, "truncate": False, "keep_alive": "10m",
             "options": {"num_ctx": 4096},
         })
         vectors = data.get("embeddings")
@@ -69,6 +83,13 @@ class VectorClients:
             for vector in vectors
         ):
             raise ServiceError("invalid_embedding")
+        if use_cache and len(inputs) == 1:
+            key = (self.model_name, inputs[0])
+            with _embed_lock:
+                _embed_cache[key] = list(vectors[0])
+                _embed_cache.move_to_end(key)
+                if len(_embed_cache) > _EMBED_CACHE_MAX:
+                    _embed_cache.popitem(last=False)
         return vectors
 
     def ensure_collection(self, collection: str, dimension: int) -> None:

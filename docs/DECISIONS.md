@@ -77,3 +77,17 @@ Cada análisis persiste una instantánea canónica, los resultados, el código d
 ## ADR-16 · Diagnóstico de CP-08 y consulta semanal del planificador
 
 Los registros históricos de `tutor_generation_metrics` mostraron rechazos intermitentes (`unsupported_model`) cuando `Qwen3 4B` declaraba ausencia de soporte tras haber recuperado fragmentos válidos por encima del umbral (`0,47`). Se registró instrumentación detallada (`retrieved_sources`, `usable_sources`, `top_score`, `initial_output_gate`, `generation_attempts`, `retry_status`) y un reintento acotado sin historial previo (`focused`) cuando existen fuentes recuperadas y el fallo es `unsupported`, manteniendo intactos el umbral de similitud y todas las puertas de validación. Además, `GET /api/planning/goals` omite el límite por defecto de 100 registros cuando se consulta una ventana acotada (`start` y `end` $\le 31$ días) para evitar truncamientos silenciosos en agendas con historial acumulado.
+
+## Fase 7 · Consolidación y entrega (`1.0.0-rc.1`)
+
+## ADR-17 · Actualización a Angular 21 LTS en rama independiente
+
+Con el soporte activo de Angular 20 próximo a expirar y verificada la compatibilidad de `lucide-angular@1.0.0` (`13.x–21.x`), Node `v24.21.0` y TypeScript `5.9.3`, se ejecutó la migración oficial a Angular `21.2.26` y Angular CLI `21.2.31` en la rama `chore/angular-21`, incorporando `provideBrowserGlobalErrorListeners()` en `main.ts` y validando los cuatro portales antes de integrar en `main`.
+
+## ADR-18 · Cola FIFO acotada sin servicios adicionales y precalentamiento sintético
+
+Para eliminar rechazos tempranos en ráfagas sin añadir Redis ni exceder las 2 inferencias simultáneas soportadas en Ollama local, `app/tutor/queue.py` implementa una cola FIFO acotada en memoria de aplicación (`limit=2`, `max_waiting=6`, `timeout_seconds=20`, límite de 1 solicitud activa por actor y separación de métricas estudiante/laboratorio), emitiendo eventos SSE reales únicamente ante espera efectiva. El precalentamiento (`app/tutor/warmup.py`) usa solicitudes sintéticas mínimas con `keep_alive="10m"`.
+
+## ADR-19 · Anillos versionados AES-256-GCM y cifrado histórico de conversaciones
+
+`backend/app/study/private.py` adopta sobres `AK2` con identificador de clave explícito vinculado en AAD manteniendo lectura retroactiva transparente para registros legados `v1` (`k1`). La migración `20261130_0010` y `app/tutor/protection.py` trasladan `question`, `answer`, `guiding_question` y `lab_excerpt` a columnas cifradas `payload`, agregando `has_check` booleano para conservar consultas de verificación sin exponer texto histórico en claro.

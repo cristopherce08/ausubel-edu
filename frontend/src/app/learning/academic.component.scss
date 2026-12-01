@@ -1,7 +1,8 @@
 .catalog-switch { display: flex; flex-wrap: wrap; gap: .55rem; border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); }
 .catalog-switch button { min-height: 2.65rem; cursor: pointer; border: 1px solid var(--line); background: var(--surface-raised); color: var(--primary); padding: 0 .75rem; }
 .catalog-switch [aria-pressed="true"] { background: var(--primary); color: var(--on-dark); border-color: var(--primary); }
-.catalog-layout { display: grid; min-width: 0; gap: var(--space-5); }
+.catalog-layout { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-5); }
+.catalog-layout > * { min-width: 0; }
 .catalog-layout.has-form { grid-template-columns: minmax(0, 1fr) minmax(15rem, .75fr); }
 .catalog-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-3); }
 .edit-pane { align-self: start; background: var(--mist); border-top: 3px solid var(--primary); padding: var(--space-4); margin-top: var(--space-4); }

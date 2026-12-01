@@ -56,8 +56,12 @@ export const strategies: Record<string, string> = {
   insufficient_knowledge: 'Evidencia insuficiente', safe_redirect: 'Orientación segura',
 };
 export const stages: Record<string, string> = {
-  checking: 'Comprobando la consulta', retrieving: 'Buscando en el material autorizado',
-  drafting: 'Preparando una orientación', validating: 'Verificando la orientación y sus fuentes',
+  checking: 'Preparando orientación',
+  queued: 'Esperando disponibilidad',
+  retrieving: 'Consultando material curricular',
+  drafting: 'Generando orientación',
+  validating: 'Validando referencias',
+  ready: 'Respuesta disponible',
 };
 export const checks: Record<Check, string> = { clear: 'Puedo explicarlo', practice: 'Necesito practicar', question: 'Tengo una duda' };
 

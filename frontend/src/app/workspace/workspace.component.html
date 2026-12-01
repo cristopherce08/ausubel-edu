@@ -63,11 +63,17 @@
           <section id="servicios" tabindex="-1" class="services" aria-labelledby="service-title">
             <div class="section-heading">
               <h2 id="service-title">Servicios locales</h2>
-              <button class="button button--quiet" type="button" [disabled]="checking()" (click)="refresh()">
-                <lucide-icon [img]="icons.RefreshCw" [size]="16" aria-hidden="true"></lucide-icon> Actualizar
-              </button>
+              <div class="section-actions">
+                <button class="button button--quiet" type="button" [disabled]="warming() || checking()" (click)="preheat()">
+                  {{ warming() ? 'Preparando modelos…' : 'Precalentar modelos' }}
+                </button>
+                <button class="button button--quiet" type="button" [disabled]="checking()" (click)="refresh()">
+                  <lucide-icon [img]="icons.RefreshCw" [size]="16" aria-hidden="true"></lucide-icon> Actualizar
+                </button>
+              </div>
             </div>
             @if (checking()) { <p class="visually-hidden" role="status">Consultando servicios.</p> }
+            @if (preheatMessage()) { <p class="notice" role="status">{{ preheatMessage() }}</p> }
             @if (servicesError()) { <p class="form-error" role="alert">{{ servicesError() }}</p> }
             <ul class="service-list" [attr.aria-busy]="checking()">
               @for (item of checks; track item.key) {
@@ -87,6 +93,45 @@
                 </li>
               }
             </ul>
+            @if (tutorRuntime(); as runtime) {
+              <div class="tutor-runtime" aria-label="Estado de preparación de modelos">
+                <h3>Preparación de modelos locales</h3>
+                <dl class="runtime-grid">
+                  <div>
+                    <dt>Ollama local</dt>
+                    <dd>{{ runtime.ollama_available ? 'En línea' : 'Fuera de línea' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Modelos configurados</dt>
+                    <dd>{{ runtime.chat_model }} ({{ runtime.chat_loaded ? 'en memoria' : 'frío' }}) · {{ runtime.embed_model }} ({{ runtime.embed_loaded ? 'en memoria' : 'frío' }})</dd>
+                  </div>
+                  <div>
+                    <dt>Estado de preparación</dt>
+                    <dd>{{ preparationLabel(runtime.preparation_state) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Última comprobación</dt>
+                    <dd>{{ runtime.last_checked_at ? (runtime.last_checked_at | date:'dd/MM/yy HH:mm:ss':'-0500':'es-PE') : 'Sin registro' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Último precalentamiento</dt>
+                    <dd>
+                      @if (runtime.last_preheat_at) {
+                        {{ runtime.last_preheat_at | date:'dd/MM/yy HH:mm:ss':'-0500':'es-PE' }} · {{ runtime.last_preheat_duration_ms }} ms
+                      } @else { Sin ejecutar en esta instancia }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Cola local del tutor</dt>
+                    <dd>{{ runtime.queue.active }}/{{ runtime.queue.concurrency_limit }} activas · {{ runtime.queue.queued }}/{{ runtime.queue.queue_limit }} en espera</dd>
+                  </div>
+                  <div>
+                    <dt>Incidencias</dt>
+                    <dd>{{ runtime.incident ?? 'Sin incidencias registradas' }}</dd>
+                  </div>
+                </dl>
+              </div>
+            }
           </section>
         }
 

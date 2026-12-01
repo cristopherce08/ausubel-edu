@@ -284,7 +284,15 @@ Para ensayar el cuestionario manualmente, crea un estudio de demostración, una 
 
 ## Fase 6 · Laboratorio estadístico e informes
 
-Accede al laboratorio en [HTTP](http://localhost:4280/espacio/researcher/estadistica) o [HTTPS](https://localhost:4443/espacio/researcher/estadistica) con la cuenta `DEMO-INV`. La migración `20261130_0009` crea `research_statistical_runs` y `research_statistical_reviews` para almacenar ejecuciones congeladas e informes reproducibles (API `0.6.0`).
+Accede al laboratorio en [HTTP](http://localhost:4280/espacio/researcher/estadistica) o [HTTPS](https://localhost:4443/espacio/researcher/estadistica) con la cuenta `DEMO-INV`. La migración `20261130_0009` crea `research_statistical_runs` y `research_statistical_reviews` para almacenar ejecuciones congeladas e informes reproducibles, y `20261130_0010` sella las conversaciones del tutor con AES-256-GCM (candidato `1.0.0-rc.1`).
+
+## Fase 7 — Estabilización, seguridad, optimización y entrega (`1.0.0-rc.1`)
+
+- **Frontend:** actualizado a **Angular 21 LTS** en `chore/angular-21` e integrado en `main` (`0` vulnerabilidades `npm`, `47/47` comprobaciones UX/accesibilidad en escritorio y móvil).
+- **Tutor y concurrencia:** cola local FIFO acotada (`2` activas, `6` en espera, `20 s`), eventos SSE reales y precalentamiento controlado (`GET /api/health/tutor`, `POST /api/health/preheat`) desde el panel administrativo.
+- **Seguridad y continuidad:** migración histórica AES-256-GCM sobre conversaciones, anillos de claves versionados (`scripts/phase4-keys.py`), retención técnica en vista previa (`scripts/retention.py`) y respaldo consolidado con Qdrant + PostgreSQL (`scripts/protected-backup.py`).
+- **Operación y sustentación:** comandos reproducibles en [`Makefile`](Makefile), verificación de requisitos (`scripts/preflight.py`), escenarios `A`–`D` (`scripts/demo-scenarios.py`) y modo sustentación exclusivo para demo (`make sustentacion`).
+- **Documentación y manuales:** [`FINAL_VALIDATION.md`](docs/FINAL_VALIDATION.md), [`RELEASE_NOTES.md`](docs/RELEASE_NOTES.md), [`SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md), [`DEPLOYMENT_READINESS.md`](docs/DEPLOYMENT_READINESS.md), [`KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md), [`HANDOVER.md`](docs/HANDOVER.md), [`PEDAGOGICAL_VALIDATION.md`](docs/PEDAGOGICAL_VALIDATION.md) y seis manuales en Markdown y PDF (`docs/MANUAL_*.md` / `.pdf`).
 
 | API bajo `/api/research/studies/{sid}/cohorts/{cid}/analysis` | Uso |
 |---|---|

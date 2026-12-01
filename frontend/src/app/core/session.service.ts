@@ -13,6 +13,30 @@ export interface ServiceStatus {
   latency_ms: number;
 }
 export type ServiceName = 'postgres' | 'qdrant' | 'ollama' | 'models';
+export interface TutorQueueStatus {
+  active: number;
+  queued: number;
+  concurrency_limit: number;
+  queue_limit: number;
+  student_active: number;
+  lab_active: number;
+  student_queued: number;
+  lab_queued: number;
+}
+export interface TutorRuntimeStatus {
+  ollama_available: boolean;
+  chat_model: string;
+  embed_model: string;
+  chat_loaded: boolean;
+  embed_loaded: boolean;
+  preparation_state: 'cold' | 'warming' | 'ready' | 'incident';
+  last_checked_at: string | null;
+  last_preheat_at: string | null;
+  last_preheat_duration_ms: number | null;
+  incident: string | null;
+  queue: TutorQueueStatus;
+  elapsed_ms?: number;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
@@ -49,6 +73,18 @@ export class SessionService {
   checkServices(): Promise<Record<ServiceName, ServiceStatus>> {
     return firstValueFrom(
       this.http.get<Record<ServiceName, ServiceStatus>>('/api/health/services').pipe(timeout(9000)),
+    );
+  }
+
+  checkTutorRuntime(): Promise<TutorRuntimeStatus> {
+    return firstValueFrom(
+      this.http.get<TutorRuntimeStatus>('/api/health/tutor').pipe(timeout(9000)),
+    );
+  }
+
+  preheatModels(): Promise<TutorRuntimeStatus> {
+    return firstValueFrom(
+      this.http.post<TutorRuntimeStatus>('/api/health/preheat', null).pipe(timeout(25000)),
     );
   }
 }

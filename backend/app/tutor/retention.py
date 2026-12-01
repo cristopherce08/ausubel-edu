@@ -19,8 +19,10 @@ def main() -> None:
     with Session(engine) as db, db.begin():
         ids = select(TutorTurn.id).where(*conditions)
         if args.apply:
-            db.execute(update(TurnSource).where(TurnSource.turn_id.in_(ids)).values(lab_excerpt=None))
-            rows = db.execute(update(TutorTurn).where(*conditions).values(question=None, answer=None, guiding_question=None))
+            db.execute(update(TurnSource).where(TurnSource.turn_id.in_(ids)).values(lab_excerpt=None, payload=None))
+            rows = db.execute(update(TutorTurn).where(*conditions).values(
+                question=None, answer=None, guiding_question=None, payload=None, has_check=False,
+            ))
             print(f"Turnos revisados: {rows.rowcount}")
         else:
             count = db.scalar(select(func.count()).select_from(TutorTurn).where(*conditions))

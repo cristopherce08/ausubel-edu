@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     tutor_history_turns: int = Field(default=2, ge=0, le=3)
     tutor_think: bool = False
     tutor_concurrency: int = Field(default=2, ge=1, le=3)
+    tutor_queue_max: int = Field(default=6, ge=1, le=20)
+    tutor_queue_timeout_seconds: float = Field(default=20, ge=1, le=45)
     tutor_retention_days: int = Field(default=14, ge=1, le=90)
 
     @field_validator("ollama_chat_model", "ollama_embed_model")

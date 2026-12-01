@@ -285,7 +285,8 @@ def record_check(session_id: UUID, turn_id: UUID, data: CheckAction, db: Databas
     lesson = owned(db, session_id, actor.id, lock=True)
     turn = db.scalar(select(TutorTurn).join(Conversation).where(
         Conversation.session_id == lesson.id, TutorTurn.id == turn_id,
-        TutorTurn.intent == "verify", TutorTurn.status == "ready", TutorTurn.guiding_question.is_not(None),
+        TutorTurn.intent == "verify", TutorTurn.status == "ready",
+        (TutorTurn.has_check.is_(True) | TutorTurn.guiding_question.is_not(None)),
     ))
     if not turn:
         raise HTTPException(404, "Comprobación no disponible")

@@ -25,6 +25,7 @@
         @if (busy()) { <button class="button button--quiet" type="button" (click)="cancel()">Cancelar prueba</button> }
       </div>
       @if (busy()) { <p role="status">{{ stageLabels[stage()] }}…</p> }
+      @else if (stage() === 'ready' && selected()) { <p class="muted" role="status">{{ stageLabels['ready'] }}</p> }
     </form>
     <aside class="lab-history">
       <h2>Pruebas recientes</h2>

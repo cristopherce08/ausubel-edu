@@ -169,6 +169,8 @@
           @if (sending()) {
             <p class="tutor-stage" role="status">{{ statusLabels[stage()] }}…</p>
             <button class="button button--quiet" type="button" (click)="stop()">Detener respuesta</button>
+          } @else if (stage() === 'ready' && turns().length) {
+            <p class="tutor-stage muted" role="status">{{ statusLabels['ready'] }}</p>
           }
           @if (tutorReady()) {
             <form class="feature-form tutor-form" (ngSubmit)="send('ask')">

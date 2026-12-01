@@ -90,7 +90,7 @@ def retrieve(
             if version_ids:
                 state = clients.state()
                 embedding_start = perf_counter()
-                vector = clients.embed([data.query])[0]
+                vector = clients.embed([data.query], use_cache=not record_metrics and state == "warm")[0]
                 embedding_ms = elapsed(embedding_start)
                 start = perf_counter()
                 filters = [
